@@ -106,7 +106,6 @@ pub struct Dock {
     last: std::time::Instant,
     need_draw: bool,
     pill_rect: (f32, f32, f32, f32),
-    lnk_cache: std::collections::HashMap<String, String>,
     tip_text: String,
     tip_size: (i32, i32),
     tip_pos: (i32, i32),
@@ -142,14 +141,14 @@ pub fn classify(t: &str) -> Kind {
     if l.starts_with("shell:") {
         return Kind::Folder;
     }
-    let p = std::path::Path::new(t);
-    if p.is_dir() {
+    let metadata = crate::metadata::get(t);
+    if metadata.as_ref().is_some_and(|m| m.directory) {
         return Kind::Folder;
     }
     if l.ends_with(".exe") || l.ends_with(".lnk") || l.ends_with(".bat") || l.ends_with(".cmd") || l.ends_with(".url") || l.ends_with(".msc") {
         return Kind::App;
     }
-    if p.exists() {
+    if metadata.as_ref().is_some_and(|m| m.exists) {
         return Kind::File;
     }
     Kind::App
@@ -243,7 +242,6 @@ impl Dock {
             last: std::time::Instant::now(),
             need_draw: true,
             pill_rect: (0.0, 0.0, 0.0, 0.0),
-            lnk_cache: Default::default(),
             tip_text: String::new(),
             tip_size: (0, 0),
             tip_pos: (0, 0),
@@ -354,7 +352,7 @@ impl Dock {
             return (String::new(), format!("\\{}.exe", n), String::new());
         }
         if l.ends_with(".lnk") {
-            let r = self.lnk_cache.entry(l.clone()).or_insert_with(|| resolve_lnk_target(t).unwrap_or_default()).clone();
+            let r = crate::metadata::get(t).and_then(|m| m.link).unwrap_or_default();
             if !r.is_empty() {
                 return (r.to_lowercase(), String::new(), String::new());
             }
@@ -1496,7 +1494,7 @@ pub fn recycle(path: &str) {
     }
 }
 
-fn resolve_lnk_target(path: &str) -> Option<String> {
+pub(crate) fn resolve_lnk_target(path: &str) -> Option<String> {
     use windows::Win32::System::Com::*;
     unsafe {
         let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;

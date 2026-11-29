@@ -1,4 +1,4 @@
-// Shared motion + rendering plumbing: a frame clock, damped springs, and a persistent layered-window surface.
+﻿// Shared motion + rendering plumbing: a frame clock, damped springs, and a persistent layered-window surface.
 
 using System;
 using System.Diagnostics;
@@ -153,6 +153,8 @@ namespace MacDock
         void Loop()
         {
             timeBeginPeriod(1);
+            try
+            {
             long prev = 0;
             while (!closing)
             {
@@ -170,11 +172,14 @@ namespace MacDock
                 if (System.Threading.Interlocked.Exchange(ref pending, 1) == 0)
                 {
                     try { owner.BeginInvoke(new Action(() => { System.Threading.Interlocked.Exchange(ref pending, 0); CheckMonitor(); if (active) step(); })); }
-                    catch { }
+                    catch { System.Threading.Interlocked.Exchange(ref pending, 0); }
                 }
             }
+            }
+            finally { timeEndPeriod(1); }
         }
 
+        [DllImport("winmm.dll")] static extern uint timeEndPeriod(uint period);
         public void Dispose() { closing = true; gate.Set(); }
     }
 
@@ -253,11 +258,24 @@ namespace MacDock
                 biPlanes = 1,
                 biBitCount = 32
             };
-            IntPtr bits;
-            dib = CreateDIBSection(IntPtr.Zero, ref header, 0, out bits, IntPtr.Zero, 0);
-            memDc = NativeMethods.CreateCompatibleDC(IntPtr.Zero);
-            oldObject = NativeMethods.SelectObject(memDc, dib);
-            Bitmap = new Bitmap(Width, Height, Width * 4, PixelFormat.Format32bppPArgb, bits);
+            try
+            {
+                IntPtr bits;
+                dib = CreateDIBSection(IntPtr.Zero, ref header, 0, out bits, IntPtr.Zero, 0);
+                if (dib == IntPtr.Zero || bits == IntPtr.Zero) throw new InvalidOperationException("Cannot allocate dock surface");
+                memDc = NativeMethods.CreateCompatibleDC(IntPtr.Zero);
+                if (memDc == IntPtr.Zero) throw new InvalidOperationException("Cannot allocate dock DC");
+                oldObject = NativeMethods.SelectObject(memDc, dib);
+                if (oldObject == IntPtr.Zero || oldObject == new IntPtr(-1)) throw new InvalidOperationException("Cannot select dock surface");
+                Bitmap = new Bitmap(Width, Height, checked(Width * 4), PixelFormat.Format32bppPArgb, bits);
+            }
+            catch
+            {
+                if (oldObject != IntPtr.Zero && oldObject != new IntPtr(-1)) NativeMethods.SelectObject(memDc, oldObject);
+                if (dib != IntPtr.Zero) NativeMethods.DeleteObject(dib);
+                if (memDc != IntPtr.Zero) NativeMethods.DeleteDC(memDc);
+                throw;
+            }
         }
 
         // A cleared Graphics for one frame. Dispose it before calling Present.

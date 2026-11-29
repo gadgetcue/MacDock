@@ -82,7 +82,7 @@ impl Pixels {
         let (mut w, mut h) = (0u32, 0u32);
         GdipGetImageWidth(bmp as *mut GpImage, &mut w);
         GdipGetImageHeight(bmp as *mut GpImage, &mut h);
-        if w == 0 || h == 0 || w > 8192 || h > 8192 {
+        if w == 0 || h == 0 || w > 8192 || h > 8192 || u64::from(w) * u64::from(h) > 16_777_216 {
             return None;
         }
         let rect = Rect { X: 0, Y: 0, Width: w as i32, Height: h as i32 };
@@ -105,8 +105,8 @@ impl Pixels {
             if GetObjectW(hbm.into(), std::mem::size_of::<BITMAP>() as i32, Some(&mut bm as *mut _ as *mut _)) == 0 {
                 return None;
             }
-            let (w, h) = (bm.bmWidth, bm.bmHeight.abs());
-            if w <= 0 || h <= 0 {
+            let (w, h) = (bm.bmWidth, bm.bmHeight.checked_abs()?);
+            if w <= 0 || h <= 0 || i64::from(w) * i64::from(h) > 16_777_216 {
                 return None;
             }
             let mut bi = BITMAPINFO::default();
@@ -115,7 +115,7 @@ impl Pixels {
             bi.bmiHeader.biHeight = -h;
             bi.bmiHeader.biPlanes = 1;
             bi.bmiHeader.biBitCount = 32;
-            let mut buf = vec![0u8; (w * h * 4) as usize];
+            let mut buf = vec![0u8; (w as usize).checked_mul(h as usize)?.checked_mul(4)?];
             let dc = GetDC(None);
             let n = GetDIBits(dc, hbm, 0, h as u32, Some(buf.as_mut_ptr() as *mut _), &mut bi, DIB_RGB_COLORS);
             ReleaseDC(None, dc);

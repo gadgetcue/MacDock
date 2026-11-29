@@ -1,4 +1,4 @@
-// macOS-style menu bar along the top of the screen, with working dropdown menus.
+﻿// macOS-style menu bar along the top of the screen, with working dropdown menus.
 // The logo, File, Edit, View and Window menus act on the app that was in front when the menu opened.
 
 using System;
@@ -637,7 +637,8 @@ namespace MacDock
         void UpdateForeground()
         {
             IntPtr fg = Win32.GetForegroundWindow();
-            if (fg == IntPtr.Zero || fg == target) return;
+            if (fg == IntPtr.Zero) return;
+            if (fg == target) { if (targetExe != null) appName = FriendlyName(targetExe); return; }
 
             uint pid;
             NativeMethods.GetWindowThreadProcessId(fg, out pid);
@@ -662,15 +663,13 @@ namespace MacDock
         string FriendlyName(string exe)
         {
             if (exe == null) return "App";
-            string name;
-            if (appNames.TryGetValue(exe, out name)) return name;
-
-            try { name = FileVersionInfo.GetVersionInfo(exe).FileDescription; } catch { name = null; }
-            if (string.IsNullOrWhiteSpace(name)) name = Path.GetFileNameWithoutExtension(exe);
-            name = name.Trim();
-            if (name.Length > 28) name = name.Substring(0, 27) + "…";
-            appNames[exe] = name;
-            return name;
+            return UiMetadata.Get("bar-label:" + exe, () => {
+                string name;
+                try { name = FileVersionInfo.GetVersionInfo(exe).FileDescription; } catch { name = null; }
+                if (string.IsNullOrWhiteSpace(name)) name = Path.GetFileNameWithoutExtension(exe);
+                name = name.Trim();
+                return name.Length > 28 ? name.Substring(0, 27) + "…" : name;
+            }, Path.GetFileNameWithoutExtension(exe));
         }
 
         // ---------- drawing ----------

@@ -4,7 +4,7 @@
 use crate::sys::*;
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicIsize, AtomicU32, Ordering};
 use windows::Win32::Foundation::*;
 use windows::core::BOOL;
 use windows::Win32::Graphics::Dwm::*;
@@ -17,8 +17,10 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 pub static DOCK_TOP: AtomicI32 = AtomicI32::new(0);
 /// Screen y of the bottom of the menu bar (0 = off).
 pub static BAR_BOTTOM: AtomicI32 = AtomicI32::new(0);
+static WORKER: AtomicU32 = AtomicU32::new(0);
+static MOVED: AtomicIsize = AtomicIsize::new(0);
+const WM_CLAMP_MOVE: u32 = WM_APP + 42;
 static MON: [AtomicI32; 4] = [AtomicI32::new(0), AtomicI32::new(0), AtomicI32::new(0), AtomicI32::new(0)];
-static CLAMPING: AtomicBool = AtomicBool::new(false);
 
 thread_local! {
     static TRIES: RefCell<HashMap<isize, i32>> = RefCell::new(HashMap::new());
@@ -39,6 +41,26 @@ pub fn set(dock_top: i32, bar_bottom: i32, monitor: RECT) {
 }
 
 fn start_hook() {
+    static START: std::sync::Once = std::sync::Once::new();
+    START.call_once(|| { std::thread::spawn(|| unsafe {
+        let mut init = MSG::default();
+        let _ = PeekMessageW(&mut init, None, 0, 0, PM_NOREMOVE);
+        WORKER.store(windows::Win32::System::Threading::GetCurrentThreadId(), Ordering::Release);
+        install_hook();
+        let timer = SetTimer(None, 1, 350, None);
+        let mut msg = MSG::default();
+        while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
+            if msg.message == WM_TIMER { let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(tick_impl)); }
+            else if msg.message == WM_CLAMP_MOVE {
+                let h = MOVED.swap(0, Ordering::AcqRel);
+                if h != 0 { let _ = std::panic::catch_unwind(|| clamp_move(hw(h))); }
+            } else { let _ = TranslateMessage(&msg); DispatchMessageW(&msg); }
+        }
+        let _ = KillTimer(None, timer);
+        HOOK.with(|h| { if let Some(hook) = h.borrow_mut().take() { let _ = UnhookWinEvent(hook); } });
+    }); });
+}
+fn install_hook() {
     HOOK.with(|h| {
         if h.borrow().is_none() {
             // EVENT_OBJECT_LOCATIONCHANGE: a window cannot be dragged over the bar at all
@@ -66,10 +88,24 @@ fn visible_frame(h: HWND) -> Option<(RECT, RECT)> {
 }
 
 unsafe extern "system" fn on_move(_h: HWINEVENTHOOK, _ev: u32, hwnd: HWND, id_obj: i32, _c: i32, _t: u32, _ms: u32) {
-    let bar = BAR_BOTTOM.load(Ordering::Relaxed);
-    if id_obj != 0 || bar == 0 || hwnd.is_invalid() || CLAMPING.swap(true, Ordering::SeqCst) {
-        return;
+    let _ = std::panic::catch_unwind(|| on_move_impl(hwnd, id_obj));
+}
+
+unsafe fn on_move_impl(hwnd: HWND, id_obj: i32) {
+    if id_obj != 0 || hwnd.is_invalid() || BAR_BOTTOM.load(Ordering::Relaxed) == 0 { return; }
+    // At most one message is queued; no allocation, DWM or synchronous calls in the hook.
+    if MOVED.swap(hwnd.0 as isize, Ordering::AcqRel) == 0 {
+        if PostThreadMessageW(WORKER.load(Ordering::Acquire), WM_CLAMP_MOVE, WPARAM(0), LPARAM(0)).is_err() {
+            MOVED.store(0, Ordering::Release);
+        }
     }
+}
+
+unsafe fn clamp_move(hwnd: HWND) {
+    let bar = BAR_BOTTOM.load(Ordering::Relaxed);
+    let mut pid = 0;
+    GetWindowThreadProcessId(hwnd, Some(&mut pid));
+    if bar == 0 || pid == GetCurrentProcessId() { return; }
     let _ = (|| -> Option<()> {
         if GetAncestor(hwnd, GA_ROOT) != hwnd || !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() || IsZoomed(hwnd).as_bool() {
             return None;
@@ -97,10 +133,9 @@ unsafe extern "system" fn on_move(_h: HWINEVENTHOOK, _ev: u32, hwnd: HWND, id_ob
         if matches!(c.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
             return None;
         }
-        let _ = SetWindowPos(hwnd, None, w.left, w.top + (bar - vis.top), 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        let _ = SetWindowPos(hwnd, None, w.left, w.top + (bar - vis.top), 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
         Some(())
     })();
-    CLAMPING.store(false, Ordering::SeqCst);
 }
 
 struct Ctx {
@@ -113,6 +148,10 @@ struct Ctx {
 }
 
 unsafe extern "system" fn enum_cb(h: HWND, lp: LPARAM) -> BOOL {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| enum_cb_impl(h, lp))).unwrap_or(FALSE)
+}
+
+unsafe fn enum_cb_impl(h: HWND, lp: LPARAM) -> BOOL {
     let c = &mut *(lp.0 as *mut Ctx);
     if !IsWindowVisible(h).as_bool() || IsIconic(h).as_bool() {
         return TRUE;
@@ -161,7 +200,9 @@ unsafe extern "system" fn enum_cb(h: HWND, lp: LPARAM) -> BOOL {
 }
 
 /// Every ~350 ms: shorten windows that reach into the dock strip, slide windows that sit under the bar.
-pub fn tick() {
+pub fn tick() { start_hook(); }
+
+fn tick_impl() {
     let top = DOCK_TOP.load(Ordering::Relaxed);
     let bar = BAR_BOTTOM.load(Ordering::Relaxed);
     if top == 0 && bar == 0 {
@@ -178,7 +219,7 @@ pub fn tick() {
                 if let Some((w, vis)) = visible_frame(hwnd) {
                     let down = bar - vis.top;
                     if down > 0 {
-                        let _ = SetWindowPos(hwnd, None, w.left, w.top + down, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+                        let _ = SetWindowPos(hwnd, None, w.left, w.top + down, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
                     }
                 }
             }
@@ -209,11 +250,11 @@ pub fn tick() {
                 if rest > 0 && (w.bottom - w.top) < (m.bottom - m.top) * 2 / 3 {
                     rest = 0; // small windows / popups: slide only, never shrink
                 }
-                let _ = SetWindowPos(hwnd, None, w.left, w.top - up, w.right - w.left, (w.bottom - w.top) - rest, SWP_NOZORDER | SWP_NOACTIVATE);
+                let _ = SetWindowPos(hwnd, None, w.left, w.top - up, w.right - w.left, (w.bottom - w.top) - rest, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
                 TRIES.with(|t| t.borrow_mut().remove(h));
                 continue;
             }
-            let _ = SetWindowPos(hwnd, None, 0, 0, w.right - w.left, (w.bottom - w.top) - over, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+            let _ = SetWindowPos(hwnd, None, 0, 0, w.right - w.left, (w.bottom - w.top) - over, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
         }
     }
 }

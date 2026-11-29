@@ -29,6 +29,7 @@ namespace MacDock
         public const string DefaultMission = "Win+Tab";
         public const string DefaultLaunchpad = "Win+Shift+A";
 
+        static SynchronizationContext context;
         static Win32.HookProc proc; // kept in a field so the delegate isn't garbage collected
         static IntPtr hook;
         static Action onWinSpace, onMission, onLaunchpad;
@@ -44,6 +45,7 @@ namespace MacDock
         // replacing Windows' Task View).
         public static void Install(Action winSpace, Action mission)
         {
+            context = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
             onWinSpace = winSpace;
             onMission = mission;
             onLaunchpad = () => MissionControl.Toggle(true);
@@ -116,6 +118,12 @@ namespace MacDock
             return m;
         }
 
+        static void Post(Action action)
+        {
+            if (action == null || context == null) return;
+            context.Post(_ => { try { action(); } catch (Exception ex) { Program.Log(ex); } }, null);
+        }
+
         static IntPtr Callback(int code, IntPtr wParam, IntPtr lParam)
         {
             try
@@ -137,7 +145,7 @@ namespace MacDock
                             if ((CurrentMods() == spotMods && spotVk == VK_SPACE) && (DateTime.Now - last).TotalMilliseconds > 250)
                             {
                                 last = DateTime.Now;
-                                onWinSpace();
+                                Post(onWinSpace);
                             }
                         }
                         return (IntPtr)1;
@@ -161,7 +169,7 @@ namespace MacDock
                             NativeMethods.keybd_event(0xE8, 0, 0, UIntPtr.Zero);
                             NativeMethods.keybd_event(0xE8, 0, 2, UIntPtr.Zero);
                         }
-                        cap(mods, vk);
+                        Post(() => cap(mods, vk));
                         return (IntPtr)1;
                     }
 
@@ -183,7 +191,7 @@ namespace MacDock
                         if ((DateTime.Now - last).TotalMilliseconds > 250)
                         {
                             last = DateTime.Now;
-                            action();
+                            Post(action);
                         }
                         return (IntPtr)1;
                     }

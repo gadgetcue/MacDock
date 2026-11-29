@@ -502,6 +502,10 @@ static mut PROMPT_EDIT: HWND = HWND(std::ptr::null_mut());
 static mut PROMPT_DONE: i32 = 0; // 1 ok, 2 cancel
 
 unsafe extern "system" fn prompt_proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| prompt_proc_impl(h, m, wp, lp))).unwrap_or(LRESULT(0))
+}
+
+unsafe fn prompt_proc_impl(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match m {
         WM_COMMAND => {
             let id = wp.0 & 0xFFFF;

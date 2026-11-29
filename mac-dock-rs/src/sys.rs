@@ -63,6 +63,10 @@ struct EnumCtx {
 }
 
 unsafe extern "system" fn enum_cb(hwnd: HWND, lp: LPARAM) -> BOOL {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| enum_cb_impl(hwnd, lp))).unwrap_or(FALSE)
+}
+
+unsafe fn enum_cb_impl(hwnd: HWND, lp: LPARAM) -> BOOL {
     let ctx = &mut *(lp.0 as *mut EnumCtx);
     if !IsWindowVisible(hwnd).as_bool() && !IsIconic(hwnd).as_bool() {
         return TRUE;
@@ -84,6 +88,11 @@ unsafe extern "system" fn enum_cb(hwnd: HWND, lp: LPARAM) -> BOOL {
     if cloaked != 0 {
         return TRUE;
     }
+    let mut pid = 0u32;
+    GetWindowThreadProcessId(hwnd, Some(&mut pid));
+    if pid == ctx.me || pid == 0 {
+        return TRUE;
+    }
     let mut tb = [0u16; 256];
     if IsHungAppWindow(hwnd).as_bool() {
         return TRUE; // GetWindowText would block on a hung app and freeze the dock
@@ -93,11 +102,6 @@ unsafe extern "system" fn enum_cb(hwnd: HWND, lp: LPARAM) -> BOOL {
         return TRUE;
     }
     let title = String::from_utf16_lossy(&tb[..n as usize]);
-    let mut pid = 0u32;
-    GetWindowThreadProcessId(hwnd, Some(&mut pid));
-    if pid == ctx.me || pid == 0 {
-        return TRUE;
-    }
     let mut cls = [0u16; 64];
     let cn = GetClassNameW(hwnd, &mut cls);
     let class = String::from_utf16_lossy(&cls[..cn.max(0) as usize]);
@@ -129,6 +133,10 @@ unsafe extern "system" fn enum_cb(hwnd: HWND, lp: LPARAM) -> BOOL {
 }
 
 unsafe extern "system" fn child_cb(hwnd: HWND, lp: LPARAM) -> BOOL {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| child_cb_impl(hwnd, lp))).unwrap_or(FALSE)
+}
+
+unsafe fn child_cb_impl(hwnd: HWND, lp: LPARAM) -> BOOL {
     let ctx = &mut *(lp.0 as *mut (u32, *mut u32));
     let mut pid = 0u32;
     GetWindowThreadProcessId(hwnd, Some(&mut pid));
@@ -201,7 +209,7 @@ pub fn activate(h: isize) {
             return;
         }
         if IsIconic(hwnd).as_bool() {
-            let _ = ShowWindow(hwnd, SW_RESTORE);
+            let _ = ShowWindowAsync(hwnd, SW_RESTORE);
         }
         // Alt tap lets SetForegroundWindow through the foreground lock.
         let inputs = [
@@ -210,12 +218,12 @@ pub fn activate(h: isize) {
         ];
         let _ = SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
         let _ = SetForegroundWindow(hwnd);
-        let _ = BringWindowToTop(hwnd);
+        let _ = SetWindowPos(hwnd, Some(HWND_TOP), 0, 0, 0, 0, SWP_ASYNCWINDOWPOS | SWP_NOMOVE | SWP_NOSIZE);
     }
 }
 pub fn minimize(h: isize) {
     unsafe {
-        let _ = ShowWindow(hw(h), SW_MINIMIZE);
+        let _ = ShowWindowAsync(hw(h), SW_MINIMIZE);
     }
 }
 pub fn close_window(h: isize) {

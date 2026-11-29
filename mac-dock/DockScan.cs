@@ -9,8 +9,7 @@ using System.Windows.Forms;
 
 namespace MacDock
 {
-    // Keeps every slow or blocking lookup the dock needs off the UI thread, so a frozen app, a sleeping drive or a slow
-    // shell extension can never freeze the dock. A background thread takes a snapshot about once a second (open windows,
+    // Keeps window/config/target scans off the UI thread. A background thread takes a snapshot about once a second (open windows,
     // Recycle Bin state, which pinned targets exist, file stamps, dock.txt stamp); the UI only reads the latest snapshot.
     static class DockScan
     {
@@ -21,6 +20,7 @@ namespace MacDock
             public Dictionary<string, Kind?> Kinds; // null: target does not exist
             public Dictionary<string, long> Stamps;
             public DateTime ConfigStamp;
+            public string[] ConfigLines;
             public string Sig;
         }
 
@@ -31,6 +31,7 @@ namespace MacDock
         static readonly AutoResetEvent wake = new AutoResetEvent(false);
         static readonly object gate = new object();
         static string configPath;
+        static int notificationPending;
         static bool trashFull; static long trashAt;
 
         public static Snap Latest { get { return latest; } }
@@ -44,8 +45,8 @@ namespace MacDock
             if (a.Length != cur.Length || a.Except(cur, StringComparer.OrdinalIgnoreCase).Any()) { wanted = a; Kick(); }
         }
 
-        // First snapshot, taken on the UI thread at startup before the background thread exists.
-        public static Snap ScanNow(string cfg) { configPath = cfg; var s = Scan(); latest = s; return s; }
+        // Configure the worker without synchronous enumeration during window creation.
+        public static void Configure(string cfg) { configPath = cfg; Kick(); }
 
         public static void Start(Control ui, Action changed)
         {
@@ -63,7 +64,11 @@ namespace MacDock
                         latest = s;
                         if (sw.ElapsedMilliseconds >= 1000) Program.Log("SLOW DockScan (background, dock unaffected) " + sw.ElapsedMilliseconds + " ms");
                         if (old == null || old.Sig != s.Sig || old.TrashFull != s.TrashFull || old.ConfigStamp != s.ConfigStamp || !SameStamps(old, s))
-                            if (ui.IsHandleCreated) ui.BeginInvoke(changed);
+                            if (ui.IsHandleCreated && Interlocked.Exchange(ref notificationPending, 1) == 0)
+                            {
+                                try { ui.BeginInvoke((Action)(() => { Interlocked.Exchange(ref notificationPending, 0); changed(); })); }
+                                catch { Interlocked.Exchange(ref notificationPending, 0); throw; }
+                            }
                     }
                     catch (Exception ex) { Program.Log(ex); }
                 }
@@ -81,6 +86,7 @@ namespace MacDock
         {
             lock (gate)
             {
+                SetCfg.Refresh();
                 var s = new Snap();
                 s.Running = DockForm.EnumerateRunningWindows();
                 long now = Environment.TickCount;
@@ -94,7 +100,7 @@ namespace MacDock
                     s.Stamps[t] = DockForm.FileStamp(t);
                 }
                 foreach (string t in s.Running.Keys) if (!s.Stamps.ContainsKey(t)) s.Stamps[t] = DockForm.FileStamp(t);
-                try { s.ConfigStamp = configPath != null && File.Exists(configPath) ? File.GetLastWriteTime(configPath) : DateTime.MinValue; } catch { }
+                s.ConfigStamp = ConfigStore.Stamp; s.ConfigLines = ConfigStore.Snapshot();
                 var sb = new System.Text.StringBuilder();
                 foreach (var kv in s.Running.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
                 { sb.Append(kv.Key).Append('='); foreach (IntPtr h in kv.Value) sb.Append(h.ToInt64()).Append(','); sb.Append('|'); }
@@ -115,13 +121,20 @@ namespace MacDock
 
         public static bool TrashFull() { Snap s = latest; return s != null ? s.TrashFull : trashFull; }
 
-        // Unknown target (just pinned): classify it now, once, and ask the scanner to track it.
+        // Unknown target (just pinned): use a syntax-only fallback until the scanner resolves it.
         public static bool Classify(string target, out Kind kind)
         {
             Snap s = latest; Kind? k;
             if (s != null && target != null && s.Kinds.TryGetValue(target, out k)) { kind = k ?? Kind.File; return k.HasValue; }
-            Program.Log("DockScan: untracked target classified on UI " + target);
-            return DockForm.TryClassify(target, out kind);
+            // Preserve a newly pinned item while the worker resolves its actual kind/existence.
+            kind = Kind.File;
+            if (string.IsNullOrEmpty(target)) return false;
+            if (target == "[start]") kind = Kind.Start;
+            else if (target == "[apps]") kind = Kind.Launchpad;
+            else if (RecycleBin.IsTarget(target)) kind = Kind.Trash;
+            else if (ShellIcons.IsAppsFolderItem(target) || target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || target.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) kind = Kind.App;
+            else if (target.IndexOf("://", StringComparison.Ordinal) > 0 || target.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) || target.StartsWith("ms-settings:", StringComparison.OrdinalIgnoreCase) || target.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase)) kind = Kind.Url;
+            Kick(); return true;
         }
 
         public static long Stamp(string target)
@@ -129,61 +142,8 @@ namespace MacDock
             Snap s = latest; long v;
             if (s != null && target != null && s.Stamps.TryGetValue(target, out v)) return v;
             if (string.IsNullOrEmpty(target) || target.Length < 3 || target[1] != ':') return 0; // FileStamp is 0 for these anyway
-            return DockForm.FileStamp(target);
+            return 0; // Worker will publish the stamp; never stat a drive on the UI thread.
         }
     }
 
-    // Builds dock icons on one background (STA) thread. The UI waits at most a moment for a new icon, then shows a
-    // placeholder and swaps the real icon in when it is ready; stale icons keep showing while they are refreshed.
-    static class IconWorker
-    {
-        sealed class Job { public string Key; public Item It; public bool Disk, Force; public Bitmap Result; public readonly ManualResetEvent Done = new ManualResetEvent(false); }
-        static readonly Queue<Job> queue = new Queue<Job>();
-        static readonly Dictionary<string, Job> pending = new Dictionary<string, Job>(StringComparer.OrdinalIgnoreCase);
-        static Thread thread;
-        internal static Func<Item, Bitmap> Build;      // DockForm.BuildIcon
-        internal static Func<Item, bool> WebFallback;  // true: do not keep this icon on disk
-        internal static Action<string, Bitmap> Ready;  // runs on the UI thread
-
-        // Returns the icon if it is ready within waitMs, else null (the result arrives later through Ready).
-        public static Bitmap Request(Control ui, string key, Item it, bool disk, bool force, int waitMs)
-        {
-            Job j;
-            lock (queue)
-            {
-                if (!pending.TryGetValue(key, out j))
-                {
-                    j = new Job { Key = key, It = it, Disk = disk, Force = force };
-                    pending[key] = j; queue.Enqueue(j); Monitor.Pulse(queue);
-                    if (thread == null) { thread = new Thread(() => Loop(ui)); thread.IsBackground = true; thread.Name = "IconWorker"; thread.SetApartmentState(ApartmentState.STA); thread.Start(); }
-                }
-            }
-            if (waitMs > 0 && j.Done.WaitOne(waitMs)) { lock (queue) pending.Remove(key); return j.Result; }
-            return null;
-        }
-
-        public static bool IsPending(string key) { lock (queue) return pending.ContainsKey(key); }
-
-        static void Loop(Control ui)
-        {
-            while (true)
-            {
-                Job j;
-                lock (queue) { while (queue.Count == 0) Monitor.Wait(queue); j = queue.Dequeue(); }
-                var sw = Stopwatch.StartNew();
-                Bitmap b = null;
-                try
-                {
-                    if (j.Disk && !j.Force) b = IconDisk.TryLoad(j.Key, j.It.Target);
-                    if (b == null) { b = Build(j.It); if (b != null && j.Disk && !WebFallback(j.It)) IconDisk.Save(j.Key, j.It.Target, b); }
-                }
-                catch (Exception ex) { Program.Log(ex); }
-                if (sw.ElapsedMilliseconds >= 1000) Program.Log("SLOW icon build (background, dock unaffected) " + sw.ElapsedMilliseconds + " ms " + j.Key);
-                j.Result = b; j.Done.Set();
-                Job jj = j;
-                try { if (!ui.IsDisposed && ui.IsHandleCreated) ui.BeginInvoke((Action)(() => { bool mine; lock (queue) { Job p; mine = pending.TryGetValue(jj.Key, out p) && p == jj; if (mine) pending.Remove(jj.Key); } if (mine && jj.Result != null) Ready(jj.Key, jj.Result); })); }
-                catch { }
-            }
-        }
-    }
 }

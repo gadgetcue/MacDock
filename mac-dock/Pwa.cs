@@ -1,4 +1,4 @@
-// Chromium web apps ("Install as app" in Brave, Edge or Chrome). Each one is its own app in Windows: it has an AppUserModelID
+﻿// Chromium web apps ("Install as app" in Brave, Edge or Chrome). Each one is its own app in Windows: it has an AppUserModelID
 // like "Brave._crx_<id>" (its Start-menu / AppsFolder entry) and its windows carry that same id, so a running web app can be
 // told apart from the browser and from other web apps even though they all run in brave.exe or msedge.exe.
 
@@ -49,7 +49,7 @@ namespace MacDock
                 }
                 if (h == IntPtr.Zero) h = GetClassLongPtr(hwnd, -14); // GCL_HICON
                 if (h == IntPtr.Zero) return null;
-                using (Icon ico = Icon.FromHandle(h)) return new Bitmap(ico.ToBitmap());
+                using (Icon ico = Icon.FromHandle(h)) return ico.ToBitmap();
             }
             catch { return null; }
         }
