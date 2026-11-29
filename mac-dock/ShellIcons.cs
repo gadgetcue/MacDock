@@ -196,6 +196,9 @@ namespace MacDock
         }
 
         public static Bitmap LoadThumb(string path, int size) { return LoadFlags(path, size, 1); } // SIIGBF_BIGGERSIZEOK: the shell's cached thumbnail, decoded outside GDI+
+        // SIIGBF_BIGGERSIZEOK | SIIGBF_THUMBNAILONLY: a real preview (PDF page, PSD, HEIC...) from the type's thumbnail provider,
+        // or null when the type has none, instead of the type icon LoadThumb hands back then.
+        public static Bitmap LoadThumbOnly(string path, int size) { return LoadFlags(path, size, 1 | 8); }
         static Bitmap LoadFlags(string parsingName, int size, int flags)
         {
             // Internet shortcuts (.url / web links in the Start menu): the shell's icon handler for them runs the

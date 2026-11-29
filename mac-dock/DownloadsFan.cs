@@ -15,6 +15,10 @@ namespace MacDock
     sealed class DownloadsFan : Form
     {
         const int MaxItems = 10, IconSize = 60, Step = 66, LabelH = 22, WinW = 900, Margin = 16;
+        // Grid: the newest GridMax items, GridRows rows of them on screen at a time (the wheel scrolls up to older ones),
+        // under a header with the folder's name and "Open in Explorer".
+        const int GridMax = 60, GridRows = 4, HeaderH = 34, GridMinW = 320;
+        static int LimitFor(string style) { return style == "grid" ? GridMax : MaxItems; }
 
         sealed class FanItem
         {
@@ -48,7 +52,7 @@ namespace MacDock
         }
 
         // Items (with their shell icons) are cached per folder and re-read only when the folder changes, so reopening is instant.
-        sealed class Loaded { public DateTime Stamp; public List<FanItem> List; public volatile bool ThumbsDone; }
+        sealed class Loaded { public DateTime Stamp; public int Limit; public List<FanItem> List; public volatile bool ThumbsDone; }
         static readonly Dictionary<string, Loaded> cache = new Dictionary<string, Loaded>(StringComparer.OrdinalIgnoreCase);
         volatile List<FanItem> arrived;
         volatile bool loading;
@@ -56,23 +60,25 @@ namespace MacDock
         int CellH { get { return IconSize + 34; } }
         int StepFor { get { return style == "list" ? 64 : Step; } }
 
-        string folder; Loaded cur; int thumbTick;
+        string folder; Loaded cur; int thumbTick, retryTick;
         static readonly HashSet<string> inflight = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        static Loaded Cached(string folder)
+        // A cached list is good while the folder is unchanged and it holds at least `limit` items (a fan's ten are not enough for a grid).
+        static Loaded Cached(string folder, int limit)
         {
             DateTime stamp = DateTime.MinValue;
             try { stamp = Directory.GetLastWriteTimeUtc(folder); } catch { }
             Loaded hit;
             lock (cache) cache.TryGetValue(folder, out hit);
-            return hit != null && hit.Stamp == stamp ? hit : null;
+            return hit != null && hit.Stamp == stamp && hit.Limit >= limit ? hit : null;
         }
 
         // Reads the folder's newest items and their icons on a background thread. Called early (when the cursor nears a
         // folder icon, and at startup) so the fan usually has everything ready the moment it opens.
         public static void Prefetch(string folder)
         {
-            if (Cached(folder) != null) return;
+            int limit = LimitFor(GetStyle());
+            if (Cached(folder, limit) != null) return;
             lock (inflight) { if (!inflight.Add(folder)) return; }
             var loader = new Thread(() =>
             {
@@ -87,14 +93,17 @@ namespace MacDock
                             .Where(f => (f.Attributes & (FileAttributes.Hidden | FileAttributes.System)) == 0)
                             .Where(f => { string e = f.Extension.ToLowerInvariant(); return e != ".crdownload" && e != ".tmp" && e != ".part" && e != ".partial"; })
                             .OrderByDescending(f => f.CreationTimeUtc > f.LastWriteTimeUtc ? f.CreationTimeUtc : f.LastWriteTimeUtc)
-                            .Take(MaxItems))
+                            .Take(limit))
                             list.Add(new FanItem { Path = f.FullName, Name = f.Name, IsDir = f is DirectoryInfo });
                     }
                     catch { }
-                    foreach (FanItem it in list) it.Icon = IconFor(it);
-                    var ld = new Loaded { Stamp = stamp, List = list };
+                    // The newest ten get their icons before the list is published, so a fan (and a grid's bottom rows) opens complete;
+                    // the rest of a grid fill in while it is already up, then the thumbnails, newest first.
+                    for (int k = 0; k < list.Count && k < MaxItems; k++) list[k].Icon = IconFor(list[k]);
+                    var ld = new Loaded { Stamp = stamp, Limit = limit, List = list };
                     lock (cache) cache[folder] = ld;
-                    foreach (FanItem it in list.Where(x => !x.IsDir && IsImage(x.Path)).ToList())
+                    for (int k = MaxItems; k < list.Count; k++) list[k].Icon = IconFor(list[k]);
+                    foreach (FanItem it in list.Where(x => !x.IsDir).ToList())
                     { try { it.Thumb = MakeThumb(it.Path); } catch { } }
                     ld.ThumbsDone = true;
                 }
@@ -112,7 +121,7 @@ namespace MacDock
             labelsLeft = true;
 
             // The window is sized for a full stack up front, so it can appear before any file has been read.
-            int height = style == "grid" ? 2 * CellH + GPad * 2 + 12 : MaxItems * StepFor + IconSize + 40;
+            int height = style == "grid" ? GridRows * CellH + GPad * 2 + HeaderH + 12 : MaxItems * StepFor + IconSize + 40;
             Rectangle area = Screen.FromPoint(anchorTopCenter).WorkingArea;
             int left = Math.Max(area.Left, Math.Min(anchorTopCenter.X - 580, area.Right - WinW));
             int top = Math.Max(area.Top, anchorTopCenter.Y - height);
@@ -121,8 +130,9 @@ namespace MacDock
             origin = new Point(anchorTopCenter.X - left, height);
 
             this.folder = folder;
-            Loaded hit = Cached(folder);
-            if (hit != null) { cur = hit; items.AddRange(hit.List); Layout(); }
+            if (style == "grid") title = DisplayName(folder);
+            Loaded hit = Cached(folder, LimitFor(style));
+            if (hit != null) { cur = hit; items.AddRange(hit.List.Take(LimitFor(style))); Layout(); }
             else { loading = true; Prefetch(folder); }
 
             Log("ctor done " + ((clk.ElapsedTicks - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency).ToString("0.0") + "ms cached=" + (hit != null));
@@ -136,13 +146,26 @@ namespace MacDock
             int step = StepFor, rowsN = (n + Cols - 1) / Cols;
             int pw = Math.Min(Cols, n) * CellW + GPad * 2;
             panel = new Rectangle(Math.Max(6, Math.Min(WinW - pw - 6, origin.X - pw / 2)), height - rowsN * CellH - GPad * 2 - 6, pw, rowsN * CellH + GPad * 2);
+            int inset = 0;
+            if (grid)
+            {
+                // At most GridRows rows (fewer on a short screen) under the header; older rows scroll into view from above.
+                int rowsVis = Math.Max(1, Math.Min(rowsN, Math.Min(GridRows, (height - GPad * 2 - HeaderH - 6) / CellH)));
+                inset = (Math.Max(pw, GridMinW) - pw) / 2; // a short row sits centred under the header
+                pw = Math.Max(pw, GridMinW);
+                int ph = rowsVis * CellH + GPad * 2 + HeaderH;
+                panel = new Rectangle(Math.Max(6, Math.Min(WinW - pw - 6, origin.X - pw / 2)), height - ph - 6, pw, ph);
+                viewport = new Rectangle(panel.Left, panel.Top + HeaderH, panel.Width, panel.Height - HeaderH);
+                maxScroll = (rowsN - rowsVis) * CellH;
+                scroll = scrollTo = 0;
+            }
             for (int i = 0; i < items.Count; i++)
             {
                 items[i].Hot = 0;
                 if (grid)
                 {
                     int r = i / Cols, c = i % Cols;
-                    int cx = panel.Left + GPad + c * CellW + CellW / 2;
+                    int cx = panel.Left + GPad + inset + c * CellW + CellW / 2;
                     int ty = panel.Bottom - GPad - (r + 1) * CellH;
                     items[i].Rect = new Rectangle(cx - IconSize / 2, ty + 2, IconSize, IconSize);
                 }
@@ -161,7 +184,13 @@ namespace MacDock
                 }
             }
             moreRect = Rectangle.Empty;
-            if (!grid && items.Count > 0)
+            if (grid && items.Count > 0)
+            {
+                // "Open in Explorer" on the right of the grid's header.
+                int mw = TextRenderer.MeasureText("Open in Explorer", font, new Size(int.MaxValue, 100), TextFormatFlags.NoPadding).Width + 24;
+                moreRect = new Rectangle(panel.Right - GPad - mw + 8, panel.Top + (HeaderH - LabelH) / 2 + 2, mw, LabelH);
+            }
+            else if (!grid && items.Count > 0)
             {
                 // "Open in Explorer" button on the next slot above the stack (the Dock's "More in Finder" arrow circle).
                 int i = items.Count;
@@ -176,6 +205,75 @@ namespace MacDock
         bool labelsLeft;
         string style;
         Rectangle panel;
+        Rectangle viewport;        // grid: the rows below the header; items are clipped to it
+        double scroll, scrollTo;   // grid: px the rows are moved down to bring older (higher) rows into view, eased toward scrollTo
+        int maxScroll;
+        string title;              // grid header: the folder's display name
+
+        static readonly Dictionary<string, string> titles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        // The folder's name as Explorer shows it ("Downloads", or its localized name), for the grid's header.
+        static string DisplayName(string folder)
+        {
+            lock (titles) { string t; if (titles.TryGetValue(folder, out t)) return t; }
+            string name = null;
+            try
+            {
+                var info = new NativeMethods.SHFILEINFO();
+                if (NativeMethods.SHGetFileInfo(folder, 0, ref info, (uint)System.Runtime.InteropServices.Marshal.SizeOf(info), 0x200 /*SHGFI_DISPLAYNAME*/) != IntPtr.Zero) name = info.szDisplayName;
+            }
+            catch { }
+            if (string.IsNullOrEmpty(name)) name = Path.GetFileName(folder.TrimEnd('\\'));
+            lock (titles) titles[folder] = name;
+            return name;
+        }
+
+        // Grid: the wheel scrolls up to older downloads, one row per notch. The window never takes focus; the wheel reaches it
+        // through Windows' "scroll inactive windows when hovering", which sends it to the window under the pointer.
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == 0x020A /*WM_MOUSEWHEEL*/ && style == "grid")
+            {
+                int delta = (short)((m.WParam.ToInt64() >> 16) & 0xFFFF);
+                if (maxScroll > 0) { scrollTo = Math.Max(0, Math.Min(maxScroll, scrollTo + delta * CellH / 120.0)); dirty = true; }
+                m.Result = IntPtr.Zero;
+                return;
+            }
+            base.WndProc(ref m);
+        }
+
+        readonly Font titleFont = Typography.Text(10.5f, Weight.Semibold);
+
+        // Grid header: the folder's name and "Open in Explorer" over a hairline; and a thin scroll bar when there are more rows than fit.
+        void DrawGridChrome(Graphics g, int a)
+        {
+            var near = new StringFormat { LineAlignment = StringAlignment.Center, Alignment = StringAlignment.Near, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
+            var mid = new StringFormat { LineAlignment = StringAlignment.Center, Alignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap };
+            string t = Typography.Safe(title ?? "");
+            var tr = new RectangleF(panel.Left + GPad + 4, panel.Top + 2, Math.Max(10, moreRect.Left - panel.Left - GPad - 12), HeaderH - 2);
+            using (var tb = new SolidBrush(Color.FromArgb(a, 250, 250, 252))) g.DrawString(t, Typography.FontFor(titleFont, t), tb, tr, near);
+            if (moreHot)
+                using (GraphicsPath gp = Layered.RoundedRect(moreRect, LabelH / 2f))
+                using (var hb = new SolidBrush(Color.FromArgb(a * 150 / 255, 10, 110, 230))) g.FillPath(hb, gp);
+            using (var lb = new SolidBrush(moreHot ? Color.FromArgb(a, 255, 255, 255) : Color.FromArgb(a, 110, 175, 255)))
+                g.DrawString("Open in Explorer", font, lb, moreRect, mid);
+            using (var hl = new Pen(Color.FromArgb(a * 40 / 255, 255, 255, 255)))
+                g.DrawLine(hl, panel.Left + 12, panel.Top + HeaderH - 1, panel.Right - 12, panel.Top + HeaderH - 1);
+            if (maxScroll > 0)
+            {
+                float track = viewport.Height - 2 * GPad, bar = Math.Max(24f, track * viewport.Height / (viewport.Height + maxScroll));
+                float y = viewport.Top + GPad + (track - bar) * (float)(1 - scroll / maxScroll); // the newest rows are at the bottom, and so is the bar at first
+                using (GraphicsPath sb = Layered.RoundedRect(new RectangleF(panel.Right - 8, y, 4, bar), 2))
+                using (var b = new SolidBrush(Color.FromArgb(a * 80 / 255, 255, 255, 255))) g.FillPath(b, sb);
+            }
+        }
+
+        // Where item i sits now: its laid-out rect, moved by the grid's scroll.
+        Rectangle Placed(int i)
+        {
+            Rectangle r = items[i].Rect;
+            if (style == "grid") r.Offset(0, (int)Math.Round(scroll));
+            return r;
+        }
 
         static string StyleFile { get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "fanstyle.txt"); } }
         public static string GetStyle()
@@ -190,7 +288,7 @@ namespace MacDock
         {
             Bitmap b = null;
             try { b = DockForm.LoadShellIcon(it.Path, 0, 0); } catch { }
-            if (b != null && !ShellIcons.IsBlank(b)) return b;
+            if (b != null && !ShellIcons.IsBlank(b)) return UncornerIcon(b);
             Program.Log("FAN icon fallback: " + it.Path + (b == null ? " (null)" : " (blank)"));
             try { Bitmap f = ShellIcons.Load(it.Path, 96); if (f != null && !ShellIcons.IsBlank(f)) return f; } catch { }
             try
@@ -202,6 +300,36 @@ namespace MacDock
             }
             catch { }
             return ShellIcons.Generic(it.Name, 96);
+        }
+
+        // A file without a big icon (old installers ship 32/48 px ones only) comes back from the jumbo image list as that small icon in
+        // the top-left corner of an empty square, and drew as a speck. Cut the icon out at its own standard size, so it fills the item
+        // like the others. (The shell's image factory scales it up too, but draws a grey frame around it.)
+        static Bitmap UncornerIcon(Bitmap b)
+        {
+            try
+            {
+                int maxX = -1, maxY = -1;
+                var d = b.LockBits(new Rectangle(0, 0, b.Width, b.Height), System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                try
+                {
+                    int stride = Math.Abs(d.Stride);
+                    var buf = new byte[stride * b.Height];
+                    System.Runtime.InteropServices.Marshal.Copy(d.Scan0, buf, 0, buf.Length);
+                    for (int y = 0; y < b.Height; y++)
+                        for (int x = 0; x < b.Width; x++)
+                            if (buf[y * stride + x * 4 + 3] > 8) { if (x > maxX) maxX = x; if (y > maxY) maxY = y; }
+                }
+                finally { b.UnlockBits(d); }
+                int used = Math.Max(maxX, maxY) + 1;
+                if (maxX < 0 || used > b.Width * 0.55 || b.Width != b.Height) return b; // a full-size icon: leave it
+                int side = new[] { 16, 20, 24, 32, 40, 48, 64, 72, 96, 128 }.FirstOrDefault(s => s >= used);
+                if (side == 0 || side > b.Width) side = used;
+                Bitmap c = b.Clone(new Rectangle(0, 0, side, side), b.PixelFormat);
+                b.Dispose();
+                return c;
+            }
+            catch { return b; }
         }
 
         static bool IsImage(string p)
@@ -228,8 +356,36 @@ namespace MacDock
             return t.Clone(new Rectangle(minX, minY, maxX - minX + 1, maxY - minY + 1), t.PixelFormat);
         }
 
+        // Scales a thumbnail down to the icon square, keeping its shape.
+        static Bitmap FitThumb(Bitmap t)
+        {
+            double sc = Math.Min((double)IconSize / t.Width, (double)IconSize / t.Height);
+            int w = Math.Max(1, (int)(t.Width * sc)), h = Math.Max(1, (int)(t.Height * sc));
+            var o = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+            using (Graphics g = Graphics.FromImage(o)) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.DrawImage(t, 0, 0, w, h); }
+            return o;
+        }
+
+        // Everything that is not a plain image or video (PDF, PSD/AI, HEIC/WebP, Office files...): the preview Explorer shows for it,
+        // when Windows has a thumbnail provider for the type. Thumbnail-only, so a type without one keeps its icon instead of getting
+        // the icon framed like a picture, and no GDI+ fallback (it can't decode these, and reading whole files to try is slow).
+        static Bitmap MakeDocThumb(string path)
+        {
+            string e = Path.GetExtension(path).ToLowerInvariant();
+            if (e == ".lnk" || e == ".url" || e == ".website") return null; // shortcuts keep their own icon
+            using (Bitmap t0 = ShellIcons.LoadThumbOnly(path, IconSize))
+            {
+                if (t0 == null || ShellIcons.IsBlank(t0)) return null;
+                Bitmap trimmed = null;
+                try { trimmed = TrimPadding(t0); } catch { } // the shell pads a page to a square: keep the page's own shape
+                try { return FitThumb(trimmed ?? t0); }
+                finally { if (trimmed != null) trimmed.Dispose(); }
+            }
+        }
+
         static Bitmap MakeThumb(string path)
         {
+            if (!IsImage(path)) return MakeDocThumb(path);
             // The shell's cached thumbnail decodes outside GDI+. Decoding big images with GDI+ on this background thread held GDI+'s
             // process-wide lock for seconds and froze every dock paint (the "folder click hangs" stall).
             try
@@ -248,16 +404,8 @@ namespace MacDock
                     }
                     catch { }
                     Bitmap t = trimmed ?? t0;
-                    try {
-                    if (t != null)
-                    {
-                        double sc = Math.Min((double)IconSize / t.Width, (double)IconSize / t.Height);
-                        int w = Math.Max(1, (int)(t.Width * sc)), h = Math.Max(1, (int)(t.Height * sc));
-                        var o = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
-                        using (Graphics g = Graphics.FromImage(o)) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.DrawImage(t, 0, 0, w, h); }
-                        return o;
-                    }
-                    } finally { if (trimmed != null) trimmed.Dispose(); }
+                    try { if (t != null) return FitThumb(t); }
+                    finally { if (trimmed != null) trimmed.Dispose(); }
                 }
             }
             catch { }
@@ -304,7 +452,7 @@ namespace MacDock
         {
             Application.EnableVisualStyles(); benchFrames = new List<string>();
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            Prefetch(folder); for (int w = 0; w < 60 && Cached(folder) == null; w++) Thread.Sleep(50); sw.Restart();
+            Prefetch(folder); int lim = LimitFor(GetStyle()); for (int w = 0; w < 60 && Cached(folder, lim) == null; w++) Thread.Sleep(50); sw.Restart();
             Rectangle wa = Screen.PrimaryScreen.WorkingArea;
             var f = new DownloadsFan(folder, new Point(wa.Left + wa.Width / 2, wa.Bottom - 10), p => true, () => { });
             f.Pinned = true;
@@ -317,7 +465,8 @@ namespace MacDock
                 end.Stop(); probe.Stop();
                 string r = "items=" + f.items.Count + " frames=" + f.drawN + " avg=" + (f.drawN > 0 ? f.drawSum / f.drawN : 0).ToString("0.0") + "ms max=" + f.drawMax.ToString("0.0") + "ms uiMaxGap=" + maxGap + "ms total=" + sw.ElapsedMilliseconds + "ms";
                 try { File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "scratch", "fanbench.txt"), r + Environment.NewLine + string.Join(Environment.NewLine, benchFrames.Take(60))); } catch { }
-                f.Close(); Application.ExitThread();
+                if (!f.IsDisposed) f.Close(); // Esc or a drag may have closed it already
+                Application.ExitThread();
             };
             f.Show(); probe.Start(); end.Start();
             Application.Run();
@@ -364,7 +513,7 @@ namespace MacDock
         RectangleF CurrentRect(int i)
         {
             double p = Progress(i);
-            Rectangle r = items[i].Rect;
+            Rectangle r = Placed(i);
             double ox = origin.X - IconSize / 2.0, oy = origin.Y - IconSize / 2.0;
             // Like the Dock: icons grow out of the dock icon while sliding up the arc.
             double sc = 0.35 + 0.65 * Math.Max(0, Math.Min(1, p));
@@ -387,9 +536,10 @@ namespace MacDock
             if (menuOpen || dragging) return;
             NativeMethods.POINT p; NativeMethods.GetCursorPos(out p);
             Point sp = new Point(p.X, p.Y), c = new Point(p.X - Left, p.Y - Top);
+            if (scroll != scrollTo) { double sd = scrollTo - scroll; scroll = Math.Abs(sd) < 0.5 ? scrollTo : scroll + sd * 0.35; dirty = true; }
 
             int idx = -1;
-            if (!Animating)
+            if (!Animating && (style != "grid" || viewport.Contains(c))) // grid rows scrolled out of view can't be hovered
                 for (int i = 0; i < items.Count; i++)
                     if (HitRect(i).Contains(c)) { idx = i; break; }
             if (idx != hover) { hover = idx; dirty = true; }
@@ -400,6 +550,7 @@ namespace MacDock
 
             bool near = keepOpen(sp) || idx >= 0 || moreHot || Animating;
             if (!near && items.Any((it) => Rectangle.Inflate(HitRect(items.IndexOf(it)), 6, 6).Contains(c))) near = true;
+            if (!near && style == "grid" && panel.Contains(c)) near = true; // the header and the gaps between cells are part of the grid
             if (!near && !Pinned)
             {
                 if (leftSince == DateTime.MaxValue) leftSince = DateTime.UtcNow;
@@ -415,13 +566,17 @@ namespace MacDock
             {
                 if (idx >= 0) { pressIdx = idx; pressPt = sp; }
                 else if (moreHot) { pressMore = true; pressIdx = -1; }
-                else { pressIdx = -1; if (!Pinned && !keepOpen(sp)) { Close(); return; } }
+                // A click anywhere else closes the stack, also one opened by a click (as on macOS). The dock's column is left to the
+                // dock, where a click on this folder folds it; a click on the grid's own panel keeps it.
+                else { pressIdx = -1; if (!keepOpen(sp) && !(style == "grid" && panel.Contains(c))) { Close(); return; } }
             }
             else if (down && pressIdx >= 0 && (Math.Abs(sp.X - pressPt.X) > 6 || Math.Abs(sp.Y - pressPt.Y) > 6))
             {
                 // Dragging an item out: drop it on the Recycle Bin icon, Explorer, the desktop...
                 string path = items[pressIdx].Path;
                 pressIdx = -1; dragging = true;
+                // Out of the way as soon as the drag starts (as on macOS), so the file can also be dropped on whatever the stack covered.
+                try { Hide(); } catch { }
                 try { DoDragDrop(new DataObject(DataFormats.FileDrop, new[] { path }), DragDropEffects.Move | DragDropEffects.Copy | DragDropEffects.Link); } catch { }
                 dragging = false;
                 Close();
@@ -438,11 +593,16 @@ namespace MacDock
                 if (pi == idx) { string path = items[pi].Path; Close(); Open(path); return; }
             }
             wasDown = down;
-            if (!Pinned && (Win32.GetAsyncKeyState(0x1B) & 0x8000) != 0) { Close(); return; }
+            if ((Win32.GetAsyncKeyState(0x1B) & 0x8000) != 0) { Close(); return; } // Esc closes it however it was opened
 
-            if (loading) { Loaded ld = Cached(folder); if (ld != null) { cur = ld; arrived = ld.List; } }
+            if (loading)
+            {
+                Loaded ld = Cached(folder, LimitFor(style));
+                if (ld != null) { cur = ld; arrived = ld.List; }
+                else if (++retryTick % 30 == 0) Prefetch(folder); // a fan's ten loading meanwhile are too few for a grid: ask again once that is done
+            }
             var got = arrived;
-            if (got != null) { Log("items arrived +" + ((clk.ElapsedTicks - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency).ToString("0.0") + "ms"); arrived = null; if (cur == null) cur = Cached(folder); items.AddRange(got); Layout(); loading = false; born = DateTime.UtcNow; hover = -1; dirty = true; }
+            if (got != null) { Log("items arrived +" + ((clk.ElapsedTicks - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency).ToString("0.0") + "ms"); arrived = null; if (cur == null) cur = Cached(folder, LimitFor(style)); items.AddRange(got.Take(LimitFor(style))); Layout(); loading = false; born = DateTime.UtcNow; hover = -1; dirty = true; }
             if (cur != null && !cur.ThumbsDone && (++thumbTick % 6) == 0) dirty = true; // thumbnails are still arriving
             if (dirty || Animating) Draw();
         }
@@ -450,7 +610,7 @@ namespace MacDock
         // Icon plus its label pill.
         Rectangle HitRect(int i)
         {
-            Rectangle r = items[i].Rect;
+            Rectangle r = Placed(i);
             if (style == "grid") return new Rectangle(r.Left - 22, r.Top - 4, r.Width + 44, r.Height + 28);
             int lw = LabelWidth(items[i]);
             return labelsLeft ? Rectangle.Union(r, new Rectangle(r.Left - lw - 12, r.Top + (r.Height - LabelH) / 2, lw + 12, LabelH))
@@ -557,7 +717,9 @@ namespace MacDock
                         using (var b = new SolidBrush(Color.FromArgb(pa * 250 / 255, 28, 28, 34))) g.FillPath(b, gp);
                         using (var pen = new Pen(Color.FromArgb(pa / 3, 255, 255, 255))) g.DrawPath(pen, gp);
                     }
+                    if (pp > 0.6) DrawGridChrome(g, (int)(255 * Math.Min(1, (pp - 0.6) / 0.4)));
                 }
+                if (style == "grid") g.SetClip(viewport); // rows scrolled past the header or the panel's bottom are cut off there
                 for (int n = items.Count - 1; n >= 0; n--) // far ones first so near ones overlap them; hovered one is drawn last (on top)
                 {
                     int i = n;
@@ -567,6 +729,7 @@ namespace MacDock
                         else if (n <= hover) i = n - 1;
                     }
                     FanItem it = items[i];
+                    if (style == "grid" && !viewport.IntersectsWith(HitRect(i))) continue; // a row scrolled out of view
                     double pr = Math.Max(0, Math.Min(1, Progress(i)));
                     RectangleF rf = CurrentRect(i);
                     bool hot = i == hover;
@@ -642,7 +805,8 @@ namespace MacDock
                         g.Restore(saved);
                     }
                 }
-                if (!moreRect.IsEmpty && items.Count > 0)
+                g.ResetClip();
+                if (style != "grid" && !moreRect.IsEmpty && items.Count > 0) // the grid has its "Open in Explorer" in the header
                 {
                     // The arrow button grows out of the folder icon with the file icons, and shrinks back on close.
                     double mp = Math.Max(0, Math.Min(1, Progress(items.Count)));
