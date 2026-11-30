@@ -316,6 +316,10 @@ fn hide_tray_windows() {
     }
 }
 pub fn taskbar_hide() {
+    if crate::shell_async() && !crate::shell::is_worker() {
+        crate::shell::post("taskbar".into(), taskbar_hide);
+        return;
+    }
     use std::sync::atomic::Ordering::SeqCst;
     let Ok(tray) = (unsafe { FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()) }) else { return };
     if !TB_HIDDEN.load(SeqCst) {
@@ -338,13 +342,19 @@ pub fn taskbar_ensure() {
 }
 /// After an Explorer restart the shell forgot our auto-hide state: apply it again.
 pub fn taskbar_reapply() {
-    use std::sync::atomic::Ordering::SeqCst;
-    if TB_HIDDEN.load(SeqCst) {
-        TB_HIDDEN.store(false, SeqCst);
-        taskbar_hide();
+    if crate::shell_async() && !crate::shell::is_worker() {
+        crate::shell::post("taskbar".into(), taskbar_reapply);
+        return;
     }
+    use std::sync::atomic::Ordering::SeqCst;
+    TB_HIDDEN.store(false, SeqCst);
+    taskbar_hide();
 }
 pub fn taskbar_restore() {
+    if crate::shell_async() && !crate::shell::is_worker() {
+        crate::shell::post("taskbar".into(), taskbar_restore);
+        return;
+    }
     use std::sync::atomic::Ordering::SeqCst;
     let prev = if TB_HIDDEN.load(SeqCst) { TB_PREV.load(SeqCst) } else { std::fs::read_to_string(tb_state_path()).ok().and_then(|t| t.trim().parse::<u32>().ok()).unwrap_or(2) };
     unsafe {
@@ -356,7 +366,9 @@ pub fn taskbar_restore() {
         }
         let mut res = 0usize;
         let t = wide("TraySettings");
-        let _ = SendMessageTimeoutW(HWND(0xFFFF as *mut _), 0x1A, WPARAM(0), LPARAM(t.as_ptr() as isize), SMTO_ABORTIFHUNG, 500, Some(&mut res));
+        if let Ok(tray) = FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()) {
+            let _ = SendMessageTimeoutW(tray, 0x1A, WPARAM(0), LPARAM(t.as_ptr() as isize), SMTO_ABORTIFHUNG, 500, Some(&mut res));
+        }
     }
     TB_HIDDEN.store(false, SeqCst);
     let _ = std::fs::remove_file(tb_state_path());
@@ -379,6 +391,11 @@ pub fn set_work_area(top: i32, bottom: i32) {
 /// Register `hwnd` as an AppBar on the top (edge 1) or bottom (edge 3) of `mon`, `thick` px tall; 0 removes it.
 /// Windows then keeps maximized/snapped windows out of the strip, like the C# build.
 pub fn appbar_reserve(hwnd: HWND, edge: u32, thick: i32, mon: RECT) {
+    if crate::shell_async() && !crate::shell::is_worker() {
+        let h = hwnd.0 as isize;
+        crate::shell::post(format!("appbar:{}", h), move || appbar_reserve(hw(h), edge, thick, mon));
+        return;
+    }
     use windows::Win32::UI::Shell::*;
     use std::sync::Mutex;
     static REG: Mutex<Vec<isize>> = Mutex::new(Vec::new());

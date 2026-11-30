@@ -26,6 +26,7 @@ mod notify;
 mod panel;
 mod preview;
 mod settings;
+mod shell;
 mod snap;
 mod spotlight;
 mod status;
@@ -57,6 +58,10 @@ pub const WM_NOTIFY_NEW: u32 = WM_APP + 4;
 pub const WM_MEDIA: u32 = WM_APP + 5;
 const WM_SCAN_READY: u32 = WM_APP + 40;
 const WM_HEARTBEAT: u32 = WM_APP + 41;
+const WM_SHELL_CLOSED: u32 = WM_APP + 44;
+static QUITTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub(crate) fn shell_async() -> bool { MSG_HWND.load(std::sync::atomic::Ordering::Relaxed) != 0 }
+
 pub const WM_GENIE: u32 = WM_APP + 8;
 
 pub const ID_MSG: isize = 1;
@@ -153,7 +158,7 @@ unsafe extern "system" fn win_event(_h: HWINEVENTHOOK, ev: u32, hwnd: HWND, id_o
 }
 
 unsafe fn win_event_impl(_h: HWINEVENTHOOK, ev: u32, hwnd: HWND, id_obj: i32, _c: i32, _t: u32, _ms: u32) {
-    if id_obj != 0 || hwnd.is_invalid() {
+    if QUITTING.load(std::sync::atomic::Ordering::Relaxed) || id_obj != 0 || hwnd.is_invalid() {
         return;
     }
     if ev == 0x16 || ev == 0x17 {
@@ -169,6 +174,12 @@ unsafe fn win_event_impl(_h: HWINEVENTHOOK, ev: u32, hwnd: HWND, id_obj: i32, _c
 pub unsafe extern "system" fn wndproc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     let id = GetWindowLongPtrW(h, GWLP_USERDATA);
     if id == 0 || APP.is_null() {
+        return DefWindowProcW(h, m, wp, lp);
+    }
+    if QUITTING.load(std::sync::atomic::Ordering::Relaxed) {
+        if m == WM_SHELL_CLOSED { PostQuitMessage(0); return LRESULT(0); }
+        if m == WM_HEARTBEAT { beat(); HEARTBEAT_PENDING.store(false, std::sync::atomic::Ordering::Relaxed); return LRESULT(0); }
+        // Reply to Explorer sent messages, but never run app timers/input during teardown.
         return DefWindowProcW(h, m, wp, lp);
     }
     let r = catch_unwind(AssertUnwindSafe(|| match id {
@@ -500,21 +511,15 @@ fn reserve() {
     let bar_h = if a.cfg.s.bar_show { a.bar.height() } else { 0 };
     let dock_h = if a.cfg.s.auto_hide { 0 } else { a.dock.strip_h() };
     // SHAppBarMessage can block for hundreds of ms: do it off the UI thread, and skip when nothing changed
-    static LAST: std::sync::Mutex<(i32, i32, i32, i32, i32)> = std::sync::Mutex::new((-1, 0, 0, 0, 0));
-    let key = (bar_h, dock_h, mon.left, mon.top, mon.bottom);
+    static LAST: std::sync::Mutex<(i32, i32, i32, i32, i32, i32)> = std::sync::Mutex::new((-1, 0, 0, 0, 0, 0));
+    let key = (bar_h, dock_h, mon.left, mon.top, mon.right, mon.bottom);
     {
         let mut l = LAST.lock().unwrap();
         if *l != key {
             *l = key;
             let (bh, dh) = (a.bar.hwnd.0 as isize, a.dock.hwnd.0 as isize);
-            std::thread::spawn(move || {
-                if bh != 0 {
-                    appbar_reserve(hw(bh), 1, bar_h, mon);
-                }
-                if dh != 0 {
-                    appbar_reserve(hw(dh), 3, dock_h, mon);
-                }
-            });
+            if bh != 0 { appbar_reserve(hw(bh), 1, bar_h, mon); }
+            if dh != 0 { appbar_reserve(hw(dh), 3, dock_h, mon); }
         }
     }
     let bar_b = if bar_h > 0 { mon.top + bar_h } else { 0 };
@@ -523,7 +528,7 @@ fn reserve() {
 }
 fn release_reservations() {
     let a = app();
-    // the reservation thread may still be registering: wait for the registry lock inside appbar_reserve
+    // Serialized with pending registrations; the UI never waits for an Explorer lock.
     let mon = a.dock.monitor();
     appbar_reserve(a.bar.hwnd, 1, 0, mon);
     appbar_reserve(a.dock.hwnd, 3, 0, mon);
@@ -531,15 +536,20 @@ fn release_reservations() {
 }
 
 fn do_quit() {
+    if QUITTING.swap(true, std::sync::atomic::Ordering::SeqCst) { return; }
+    log("shutdown: input stopped, awaiting Explorer cleanup with message pump alive");
+    unsafe { let _ = ReleaseCapture(); }
     let a = app();
     if !a.test {
         release_reservations();
         set_taskbar_visible(true);
-        reset_work_area();
     }
-    unsafe {
-        PostQuitMessage(0);
-    }
+    let h = a.msg.0 as isize;
+    let test = a.test;
+    shell::post("shutdown-complete".into(), move || {
+        if !test { reset_work_area(); }
+        unsafe { let _ = PostMessageW(Some(hw(h)), WM_SHELL_CLOSED, WPARAM(0), LPARAM(0)); }
+    });
 }
 
 /// Live test hook: write a name to scratch\click.trigger (same as the C# dock).
@@ -663,7 +673,7 @@ fn main() {
 
         if !test && a.cfg.s.hide_taskbar {
             taskbar_hide_fast();
-            std::thread::spawn(taskbar_hide); // the slow AppBar state change must not hold up the first frame
+            taskbar_hide(); // serialized Explorer worker, never block the first frame
         }
         lap("pre-dock");
         a.dock.create(a.scale, &a.cfg);
@@ -687,7 +697,7 @@ fn main() {
             let _ = TranslateMessage(&m);
             DispatchMessageW(&m);
         }
-        if !test {
+        if !test && !QUITTING.load(std::sync::atomic::Ordering::Relaxed) {
             release_reservations();
             set_taskbar_visible(true);
             reset_work_area();

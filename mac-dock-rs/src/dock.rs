@@ -657,6 +657,7 @@ impl Dock {
     pub fn set_fullscreen(&mut self, fs: bool) {
         self.fullscreen = fs;
         if fs {
+            self.cancel_pointer();
             win::hide(self.hwnd);
             if let Some(g) = self.glass.as_mut() { g.hide(); }
             self.shown = false;
@@ -1107,7 +1108,18 @@ impl Dock {
     }
 
     // ---------- input ----------
+    fn cancel_pointer(&mut self) {
+        self.press = None;
+        self.drag = None;
+        self.inside = false;
+        self.hover = -1;
+        self.mouse_x = -1.0;
+        self.mouse_y = -1.0;
+        win::hide(self.tip);
+        unsafe { if GetCapture() == self.hwnd { let _ = ReleaseCapture(); } }
+    }
     fn on_move(&mut self, x: f32, y: f32) {
+        if self.disabled || self.fullscreen || !self.shown { return; }
         self.mouse_x = x;
 
         self.mouse_y = y;
@@ -1644,6 +1656,8 @@ pub unsafe fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM, id: isize) -> LRESUL
             d.tick();
             LRESULT(0)
         }
+        WM_SHOWWINDOW if wp.0 == 0 => { d.cancel_pointer(); LRESULT(0) }
+        WM_CAPTURECHANGED | WM_CANCELMODE => { d.cancel_pointer(); LRESULT(0) }
         WM_MOUSEMOVE => {
             let (x, y) = win::lparam_xy(lp);
             d.on_move(x as f32, y as f32);
@@ -1713,6 +1727,7 @@ impl Dock {
     pub fn set_disabled(&mut self, d: bool) {
         self.disabled = d;
         if d {
+            self.cancel_pointer();
             win::hide(self.hwnd);
             if let Some(g) = self.glass.as_mut() {
                 g.hide();

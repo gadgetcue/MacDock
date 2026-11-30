@@ -1,4 +1,4 @@
-﻿// macOS-style menu bar along the top of the screen, with working dropdown menus.
+// macOS-style menu bar along the top of the screen, with working dropdown menus.
 // The logo, File, Edit, View and Window menus act on the app that was in front when the menu opened.
 
 using System;
@@ -494,17 +494,9 @@ namespace MacDock
             try
             {
                 Rectangle screen = BarScreen().Bounds;
-                var data = new Win32.APPBARDATA();
-                data.cbSize = Marshal.SizeOf(typeof(Win32.APPBARDATA));
-                data.hWnd = Handle;
-                data.uCallbackMessage = Win32.RegisterWindowMessage("MacDockAppBar");
-                Win32.SHAppBarMessage(0, ref data); // ABM_NEW
-
-                data.uEdge = 1; // top
-                data.rc = new Win32.RECT { Left = screen.Left, Top = screen.Top, Right = screen.Right, Bottom = screen.Top + ReserveH };
-                Win32.SHAppBarMessage(2, ref data); // ABM_QUERYPOS
-                data.rc.Bottom = data.rc.Top + ReserveH;
-                Win32.SHAppBarMessage(3, ref data); // ABM_SETPOS
+                if (shellStopping) return;
+                var rect = new Win32.RECT { Left = screen.Left, Top = screen.Top, Right = screen.Right, Bottom = screen.Top + ReserveH };
+                ShellWorker.Reserve(Handle, 1, ReserveH, rect, Win32.RegisterWindowMessage("MacDockAppBar"));
                 appBarRegistered = true;
                 DockClamp.BarBottom = screen.Top + ReserveH; DockClamp.Monitor = screen; DockClamp.Start(); // windows dragged up under the bar get slid back below it
             }
@@ -516,10 +508,15 @@ namespace MacDock
             if (!appBarRegistered) return;
             appBarRegistered = false;
             DockClamp.BarBottom = 0;
-            var data = new Win32.APPBARDATA();
-            data.cbSize = Marshal.SizeOf(typeof(Win32.APPBARDATA));
-            data.hWnd = Handle;
-            Win32.SHAppBarMessage(1, ref data); // ABM_REMOVE
+            if (IsHandleCreated) ShellWorker.Reserve(Handle, 1, 0, new Win32.RECT(), 0);
+        }
+
+        bool shellStopping;
+        internal void PrepareShellShutdown()
+        {
+            shellStopping = true;
+            timer.Stop();
+            ReleaseScreenSpace();
         }
 
         protected override void Dispose(bool disposing)
