@@ -128,12 +128,17 @@ namespace MacDock
         // Fully transparent pixels let clicks fall through to whatever is underneath.
         public static void Present(IntPtr hwnd, Bitmap bmp, int x, int y)
         {
-            IntPtr screenDc = NativeMethods.GetDC(IntPtr.Zero);
-            IntPtr memDc = NativeMethods.CreateCompatibleDC(screenDc);
-            IntPtr hBitmap = bmp.GetHbitmap(Color.FromArgb(0));
-            IntPtr oldBitmap = NativeMethods.SelectObject(memDc, hBitmap);
+            IntPtr screenDc = IntPtr.Zero, memDc = IntPtr.Zero;
+            IntPtr hBitmap = IntPtr.Zero, oldBitmap = IntPtr.Zero;
             try
             {
+                screenDc = NativeMethods.GetDC(IntPtr.Zero);
+                if (screenDc == IntPtr.Zero) return;
+                memDc = NativeMethods.CreateCompatibleDC(screenDc);
+                if (memDc == IntPtr.Zero) return;
+                hBitmap = bmp.GetHbitmap(Color.FromArgb(0));
+                oldBitmap = NativeMethods.SelectObject(memDc, hBitmap);
+                if (oldBitmap == IntPtr.Zero || oldBitmap == new IntPtr(-1)) return;
                 var size = new NativeMethods.SIZE { cx = bmp.Width, cy = bmp.Height };
                 var src = new NativeMethods.POINT();
                 var dst = new NativeMethods.POINT { X = x, Y = y };
@@ -142,10 +147,10 @@ namespace MacDock
             }
             finally
             {
-                NativeMethods.SelectObject(memDc, oldBitmap);
-                NativeMethods.DeleteObject(hBitmap);
-                NativeMethods.DeleteDC(memDc);
-                NativeMethods.ReleaseDC(IntPtr.Zero, screenDc);
+                if (oldBitmap != IntPtr.Zero && oldBitmap != new IntPtr(-1)) NativeMethods.SelectObject(memDc, oldBitmap);
+                if (hBitmap != IntPtr.Zero) NativeMethods.DeleteObject(hBitmap);
+                if (memDc != IntPtr.Zero) NativeMethods.DeleteDC(memDc);
+                if (screenDc != IntPtr.Zero) NativeMethods.ReleaseDC(IntPtr.Zero, screenDc);
             }
         }
 

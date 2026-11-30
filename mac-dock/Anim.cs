@@ -144,7 +144,7 @@ namespace MacDock
         public bool Active { get { return active; } }
         public double Dt { get { return dt; } }
 
-        public void Wake() { CheckMonitor(); active = true; gate.Set(); }
+        public void Wake() { if (closing) return; CheckMonitor(); active = true; gate.Set(); }
         public void Sleep() { active = false; gate.Reset(); }
 
         // The measured gap, unless it's about one refresh (then the steady refresh interval, so springs don't jitter).
@@ -153,6 +153,8 @@ namespace MacDock
         void Loop()
         {
             timeBeginPeriod(1);
+            try
+            {
             long prev = 0;
             while (!closing)
             {
@@ -169,13 +171,16 @@ namespace MacDock
                 if (closing || !active || !owner.IsHandleCreated) continue;
                 if (System.Threading.Interlocked.Exchange(ref pending, 1) == 0)
                 {
-                    try { owner.BeginInvoke(new Action(() => { System.Threading.Interlocked.Exchange(ref pending, 0); CheckMonitor(); if (active) step(); })); }
-                    catch { }
+                    try { owner.BeginInvoke(new Action(() => { System.Threading.Interlocked.Exchange(ref pending, 0); if (closing || owner.IsDisposed || owner.Disposing) return; CheckMonitor(); if (active) step(); })); }
+                    catch { System.Threading.Interlocked.Exchange(ref pending, 0); }
                 }
             }
+            }
+            finally { timeEndPeriod(1); }
         }
 
-        public void Dispose() { closing = true; gate.Set(); }
+        [DllImport("winmm.dll")] static extern uint timeEndPeriod(uint period);
+        public void Dispose() { active = false; closing = true; gate.Set(); }
     }
 
     // Drop-in for a short WinForms Timer used for fades: Tick fires once per display refresh instead of every ~15.6 ms.
@@ -253,11 +258,24 @@ namespace MacDock
                 biPlanes = 1,
                 biBitCount = 32
             };
-            IntPtr bits;
-            dib = CreateDIBSection(IntPtr.Zero, ref header, 0, out bits, IntPtr.Zero, 0);
-            memDc = NativeMethods.CreateCompatibleDC(IntPtr.Zero);
-            oldObject = NativeMethods.SelectObject(memDc, dib);
-            Bitmap = new Bitmap(Width, Height, Width * 4, PixelFormat.Format32bppPArgb, bits);
+            try
+            {
+                IntPtr bits;
+                dib = CreateDIBSection(IntPtr.Zero, ref header, 0, out bits, IntPtr.Zero, 0);
+                if (dib == IntPtr.Zero || bits == IntPtr.Zero) throw new InvalidOperationException("Cannot allocate dock surface");
+                memDc = NativeMethods.CreateCompatibleDC(IntPtr.Zero);
+                if (memDc == IntPtr.Zero) throw new InvalidOperationException("Cannot allocate dock DC");
+                oldObject = NativeMethods.SelectObject(memDc, dib);
+                if (oldObject == IntPtr.Zero || oldObject == new IntPtr(-1)) throw new InvalidOperationException("Cannot select dock surface");
+                Bitmap = new Bitmap(Width, Height, checked(Width * 4), PixelFormat.Format32bppPArgb, bits);
+            }
+            catch
+            {
+                if (oldObject != IntPtr.Zero && oldObject != new IntPtr(-1)) NativeMethods.SelectObject(memDc, oldObject);
+                if (dib != IntPtr.Zero) NativeMethods.DeleteObject(dib);
+                if (memDc != IntPtr.Zero) NativeMethods.DeleteDC(memDc);
+                throw;
+            }
         }
 
         // A cleared Graphics for one frame. Dispose it before calling Present.

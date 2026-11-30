@@ -20,31 +20,28 @@ namespace MacDock
         static readonly string CacheFile = Path.Combine(AppPaths.DataDir, "avatar.png");
 
         // Starts loading once; onReady fires (on a pool thread) when a picture becomes available.
-        public static void Start(Action onReady)
-        {
+        public static void Start(Action onReady){
             if (Interlocked.Exchange(ref started, 1) == 1) return;
-            ThreadPool.QueueUserWorkItem(_ =>
-            {
-                try
-                {
+            ThreadPool.QueueUserWorkItem(_ =>{
+                try{
                     Bitmap cached = Load(CacheFile);
                     if (cached != null) { Set(cached); onReady(); }
                     Bitmap fresh = FindSystemPicture();
-                    if (fresh != null)
-                    {
+                    if (fresh != null){
                         Set(fresh); onReady();
                         try { Directory.CreateDirectory(AppPaths.DataDir); using (var c = new Bitmap(fresh)) c.Save(CacheFile, System.Drawing.Imaging.ImageFormat.Png); } catch { }
                     }
                 }
-                catch { }
+                catch{
+                    throw; // let the app crash, this is a critical feature
+                }
             });
         }
 
         static void Set(Bitmap b) { lock (gate) { src = b; foreach (var v in sized.Values) v.Dispose(); sized.Clear(); } }
 
         // Circle-cropped bitmap at px x px, or null (caller falls back to the glyph).
-        public static Bitmap Get(int px)
-        {
+        public static Bitmap Get(int px){
             lock (gate)
             {
                 if (src == null) return null;
@@ -83,10 +80,8 @@ namespace MacDock
         }
 
         // Loads a file into a centered-square bitmap.
-        static Bitmap Load(string path)
-        {
-            try
-            {
+        static Bitmap Load(string path){
+            try{
                 if (!File.Exists(path)) return null;
                 byte[] data = File.ReadAllBytes(path);
                 using (var ms = new MemoryStream(data))

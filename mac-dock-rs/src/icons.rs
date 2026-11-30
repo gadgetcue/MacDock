@@ -5,8 +5,9 @@ use crate::util::*;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::mpsc::{channel, Sender};
+use std::sync::mpsc::{sync_channel, SyncSender};
 use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicU64, Ordering};
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
@@ -15,6 +16,7 @@ use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 pub struct Req {
+    pub generation: u64,
     pub key: String,
     pub target: String,
     pub pack: Option<PathBuf>,
@@ -22,12 +24,13 @@ pub struct Req {
     pub tint: Option<String>,
 }
 
-type Done = Arc<Mutex<Vec<(String, Option<Pixels>)>>>;
+type Done = Arc<Mutex<Vec<(u64, String, Option<Pixels>)>>>;
 
 pub struct Icons {
+    generation: Arc<AtomicU64>,
     cache: HashMap<String, Rc<Img>>,
     pending: HashSet<String>,
-    tx: Sender<Req>,
+    tx: SyncSender<Req>,
     done: Done,
     pub pack: HashMap<String, PathBuf>,
     pub failed: HashSet<String>,
@@ -186,16 +189,20 @@ fn shell_pixels(target: &str) -> Option<Pixels> {
 
 impl Icons {
     pub fn new(notify_hwnd: isize, dir: &std::path::Path) -> Icons {
-        let (tx, rx) = channel::<Req>();
+        let (tx, rx) = sync_channel::<Req>(256);
         let done: Done = Arc::new(Mutex::new(Vec::new()));
         let rx = Arc::new(Mutex::new(rx));
+        let generation = Arc::new(AtomicU64::new(0));
         for _ in 0..4 {
             let rx = rx.clone();
             let d2 = done.clone();
+            let generation = generation.clone();
             std::thread::spawn(move || unsafe {
                 let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
                 loop {
-                    let r = match rx.lock().unwrap().recv() { Ok(r) => r, Err(_) => break };
+                    let r = match rx.lock().unwrap_or_else(|p| p.into_inner()).recv() { Ok(r) => r, Err(_) => break };
+                    if r.generation != generation.load(Ordering::Acquire) { continue; }
+                    let px = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     let px = r.pack.as_ref()
                         .and_then(|p| Pixels::from_file(&p.to_string_lossy()))
                         .map(|p| p.fit(r.px))
@@ -216,11 +223,14 @@ impl Icons {
                         (Some(p), Some(name)) => Some(tint_pixels(p, name)),
                         (p, _) => p,
                     };
+                    px
+                    })).unwrap_or(None);
                     if px.is_none() { crate::util::log(&format!("icon FAIL {} pack={:?}", r.target, r.pack)); }
                     let notify = {
-                        let mut completed = d2.lock().unwrap();
+                        let mut completed = d2.lock().unwrap_or_else(|p| p.into_inner());
                         let was_empty = completed.is_empty();
-                        completed.push((r.key, px));
+                        if r.generation != generation.load(Ordering::Acquire) { continue; }
+                        completed.push((r.generation, r.key, px));
                         was_empty
                     };
                     if notify {
@@ -229,7 +239,7 @@ impl Icons {
                 }
             });
         }
-        let mut ic = Icons { cache: HashMap::new(), pending: HashSet::new(), tx, done, pack: HashMap::new(), failed: HashSet::new(), mac_tried: HashSet::new(), tints: HashMap::new(), logo: None, notify: notify_hwnd, px: 256 };
+        let mut ic = Icons { generation, cache: HashMap::new(), pending: HashSet::new(), tx, done, pack: HashMap::new(), failed: HashSet::new(), mac_tried: HashSet::new(), tints: HashMap::new(), logo: None, notify: notify_hwnd, px: 256 };
         ic.scan_pack(dir);
         ic.logo = logo_pixels().and_then(Img::from_pixels).map(Rc::new);
         ic
@@ -255,6 +265,8 @@ impl Icons {
         }
     }
     pub fn clear(&mut self) {
+        { let mut done = self.done.lock().unwrap_or_else(|p| p.into_inner());
+          self.generation.fetch_add(1, Ordering::AcqRel); done.clear(); }
         self.cache.clear();
         self.pending.clear();
     }
@@ -266,9 +278,9 @@ impl Icons {
         if let Some(i) = self.cache.get(key) {
             return Some(i.clone());
         }
-        if self.pending.insert(key.to_string()) {
+        if self.pending.len() < 256 && self.pending.insert(key.to_string()) {
             let tint = self.tints.get(&target.to_lowercase()).cloned();
-            let _ = self.tx.send(Req { key: key.to_string(), target: target.to_string(), pack: pack(self), px: self.px, tint });
+            if self.tx.try_send(Req { generation: self.generation.load(Ordering::Acquire), key: key.to_string(), target: target.to_string(), pack: pack(self), px: self.px, tint }).is_err() { self.pending.remove(key); }
         }
         None
     }
@@ -277,9 +289,10 @@ impl Icons {
     }
     /// UI thread: move finished pixels into bitmaps. Returns true if anything arrived.
     pub fn drain(&mut self) -> bool {
-        let items: Vec<_> = std::mem::take(&mut *self.done.lock().unwrap());
+        let items: Vec<_> = std::mem::take(&mut *self.done.lock().unwrap_or_else(|p| p.into_inner()));
         let any = !items.is_empty();
-        for (k, px) in items {
+        for (generation, k, px) in items {
+            if generation != self.generation.load(Ordering::Acquire) { continue; }
             self.pending.remove(&k);
             if px.is_none() {
                 self.failed.insert(k.clone());

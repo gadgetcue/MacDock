@@ -1,4 +1,4 @@
-// Minimized windows as their own dock items (like macOS "minimize into a separate tile"): a snapshot taken as the window
+﻿// Minimized windows as their own dock items (like macOS "minimize into a separate tile"): a snapshot taken as the window
 // minimizes, with the app's icon in the corner. Click restores the window.
 using System;
 using System.Collections.Generic;
@@ -24,16 +24,19 @@ namespace MacDock
 
         // Called from the minimize hook, before the window is gone. The capture runs on a worker so a hung app can't stall the dock.
         public static void Capture(IntPtr hwnd) { Capture(hwnd, false); }
+        static readonly HashSet<IntPtr> capturing = new HashSet<IntPtr>();
         static void Capture(IntPtr hwnd, bool quiet)
         {
+            lock (capturing) { if (capturing.Count >= 2 || !capturing.Add(hwnd)) return; }
             ThreadPool.QueueUserWorkItem(_ =>
             {
+                Bitmap full = null, small = null;
                 try
                 {
                     RECT r; if (!GetWindowRect(hwnd, out r)) return;
                     int w = r.Right - r.Left, h = r.Bottom - r.Top;
-                    if (w < 40 || h < 40 || w > 10000 || h > 10000) { if (!quiet) Program.Log("MINDOCK capture: window already minimized, keeping the last snapshot"); return; }
-                    var full = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+                    if (w < 40 || h < 40 || w > 10000 || h > 10000 || (long)w * h > 16777216) { if (!quiet) Program.Log("MINDOCK capture: window already minimized, keeping the last snapshot"); return; }
+                    full = new Bitmap(w, h, PixelFormat.Format32bppArgb);
                     using (Graphics g = Graphics.FromImage(full))
                     {
                         IntPtr dc = g.GetHdc();
@@ -42,18 +45,19 @@ namespace MacDock
                     }
                     if (Blank(full)) { full.Dispose(); if (!quiet) Program.Log("MINDOCK capture: blank frame"); return; } // already minimized: Windows gave an empty frame
                     float s = Math.Min(160f / w, 160f / h);
-                    var small = new Bitmap(Math.Max(1, (int)(w * s)), Math.Max(1, (int)(h * s)), PixelFormat.Format32bppPArgb);
+                    small = new Bitmap(Math.Max(1, (int)(w * s)), Math.Max(1, (int)(h * s)), PixelFormat.Format32bppPArgb);
                     using (Graphics g = Graphics.FromImage(small)) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.DrawImage(full, 0, 0, small.Width, small.Height); }
                     full.Dispose(); if (!quiet) Program.Log("MINDOCK capture ok " + w + "x" + h);
                     lock (shots)
                     {
                         Bitmap old; if (shots.TryGetValue(hwnd, out old)) old.Dispose(); else if (quiet) Program.Log("MINDOCK snapshot of front window " + hwnd + " " + w + "x" + h);
-                        shots[hwnd] = small;
+                        shots[hwnd] = small; small = null;
                         composed.Remove(hwnd); // rebuilt on next use; the old tile may still be on screen, so it is not disposed here
                     }
                     if (!quiet) { var d = DockForm.Instance; if (d != null && d.IsHandleCreated) d.BeginInvoke((Action)d.RebuildSoon); }
                 }
-                catch { }
+                catch (Exception ex) { Program.Log(ex); }
+                finally { if (full != null) full.Dispose(); if (small != null) small.Dispose(); lock (capturing) capturing.Remove(hwnd); }
             });
         }
 

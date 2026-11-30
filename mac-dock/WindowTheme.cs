@@ -159,8 +159,7 @@ namespace MacDock
             excluded.Clear();
             try
             {
-                if (!File.Exists(AppPaths.Config)) return;
-                foreach (string raw in File.ReadAllLines(AppPaths.Config))
+                foreach (string raw in ConfigStore.Snapshot())
                 {
                     string l = raw.Trim();
                     if (!l.ToLowerInvariant().StartsWith("@windowtheme")) continue;

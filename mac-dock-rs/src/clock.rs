@@ -80,7 +80,7 @@ pub fn spawn(msg: isize) {
                     std::thread::sleep(std::time::Duration::from_millis(8));
                 }
                 if !PENDING.swap(true, Ordering::SeqCst) {
-                    let _ = PostMessageW(Some(HWND(MSG.load(Ordering::SeqCst) as *mut _)), WM_FRAME, WPARAM(0), LPARAM(0));
+                    if PostMessageW(Some(HWND(MSG.load(Ordering::SeqCst) as *mut _)), WM_FRAME, WPARAM(0), LPARAM(0)).is_err() { PENDING.store(false, Ordering::SeqCst); }
                 } else {
                     // UI thread is behind: do not flood the queue
                     std::thread::sleep(std::time::Duration::from_millis(2));

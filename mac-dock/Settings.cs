@@ -24,7 +24,6 @@ namespace MacDock
 
     static class SetCfg
     {
-        static readonly object gate = new object();
 
         static bool IsKey(string line, string key)
         {
@@ -37,46 +36,32 @@ namespace MacDock
             return c == ' ' || c == '=' || c == '\t';
         }
 
-        // The bar, dock and panels ask for settings many times a second. Answers are remembered until dock.txt's
-        // timestamp or size changes (one cheap stat per call instead of reading and parsing the file).
+        // The UI reads a memory snapshot. Only startup and the scanner touch the filesystem.
         static readonly object memoGate = new object();
-        static readonly Dictionary<string, string> memo = new Dictionary<string, string>();
-        static long memoTicks = -1, memoLen = -1; static int memoAt;
-        static void ForgetMemo() { lock (memoGate) { memo.Clear(); memoTicks = -1; memoLen = -1; } }
-
+        static Dictionary<string, string> memo = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        internal static void Refresh() { ConfigStore.Refresh(); RefreshMemory(); }
+        internal static void RefreshMemory()
+        {
+            // Serialize snapshot + publication so an older scanner parse cannot
+            // overwrite a newer UI edit. No disk or external callbacks in this lock.
+            lock (memoGate)
+            {
+            var next = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string raw in ConfigStore.Snapshot())
+            {
+                string t = raw.Trim(); if (!t.StartsWith("@")) continue;
+                t = t.Substring(1); int end = t.IndexOfAny(new[] { ' ', '=', '\t' });
+                string key = end < 0 ? t : t.Substring(0, end);
+                string value = end < 0 ? "" : t.Substring(end);
+                int eq = value.IndexOf('='); if (eq >= 0) value = value.Substring(eq + 1);
+                next[key] = value.Trim();
+            }
+            memo = next;
+            }
+        }
         public static string Get(string key)
         {
-            try
-            {
-                int now = Environment.TickCount;
-                long ticks, len;
-                lock (memoGate)
-                {
-                    string hit;
-                    if (memoTicks >= 0 && unchecked(now - memoAt) < 100 && memo.TryGetValue(key, out hit)) return hit; // stat at most ~10x a second
-                }
-                var fi = new FileInfo(AppPaths.Config);
-                if (!fi.Exists) return null;
-                ticks = fi.LastWriteTimeUtc.Ticks; len = fi.Length;
-                lock (memoGate)
-                {
-                    if (ticks != memoTicks || len != memoLen) { memo.Clear(); memoTicks = ticks; memoLen = len; }
-                    memoAt = now;
-                    string hit;
-                    if (memo.TryGetValue(key, out hit)) return hit;
-                }
-                string found = null;
-                foreach (string raw in File.ReadAllLines(AppPaths.Config))
-                {
-                    if (!IsKey(raw, key)) continue;
-                    string t = raw.Trim().Substring(1 + key.Length);
-                    int eq = t.IndexOf('=');
-                    found = (eq >= 0 ? t.Substring(eq + 1) : t).Trim();
-                }
-                lock (memoGate) { if (ticks == memoTicks && len == memoLen) memo[key] = found; }
-                return found;
-            }
-            catch { return null; }
+            lock (memoGate) { string value; return memo.TryGetValue(key, out value) ? value : null; }
         }
 
         public static bool GetBool(string key, bool def)
@@ -92,11 +77,8 @@ namespace MacDock
         // value == null removes the line. useEquals writes "@key = value", otherwise "@key value".
         public static void Set(string key, string value, bool useEquals)
         {
-            lock (gate)
+            ConfigStore.Edit(lines =>
             {
-                try
-                {
-                    List<string> lines = File.Exists(AppPaths.Config) ? File.ReadAllLines(AppPaths.Config).ToList() : new List<string>();
                     string newLine = value == null ? null : (useEquals ? "@" + key + " = " + value : "@" + key + " " + value);
 
                     int first = -1;
@@ -122,15 +104,9 @@ namespace MacDock
                         }
                         lines.Insert(first, newLine);
                     }
-                    File.WriteAllLines(AppPaths.Config, lines, new UTF8Encoding(true));
-                    ForgetMemo();
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show("Could not save settings:\n" + ex.Message, "MacDock", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                }
-            }
+            });
         }
+
     }
 
     // ---------- colours and small helpers ----------

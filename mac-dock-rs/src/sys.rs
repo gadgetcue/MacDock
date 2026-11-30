@@ -63,6 +63,10 @@ struct EnumCtx {
 }
 
 unsafe extern "system" fn enum_cb(hwnd: HWND, lp: LPARAM) -> BOOL {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| enum_cb_impl(hwnd, lp))).unwrap_or(FALSE)
+}
+
+unsafe fn enum_cb_impl(hwnd: HWND, lp: LPARAM) -> BOOL {
     let ctx = &mut *(lp.0 as *mut EnumCtx);
     if !IsWindowVisible(hwnd).as_bool() && !IsIconic(hwnd).as_bool() {
         return TRUE;
@@ -84,6 +88,11 @@ unsafe extern "system" fn enum_cb(hwnd: HWND, lp: LPARAM) -> BOOL {
     if cloaked != 0 {
         return TRUE;
     }
+    let mut pid = 0u32;
+    GetWindowThreadProcessId(hwnd, Some(&mut pid));
+    if pid == ctx.me || pid == 0 {
+        return TRUE;
+    }
     let mut tb = [0u16; 256];
     if IsHungAppWindow(hwnd).as_bool() {
         return TRUE; // GetWindowText would block on a hung app and freeze the dock
@@ -93,11 +102,6 @@ unsafe extern "system" fn enum_cb(hwnd: HWND, lp: LPARAM) -> BOOL {
         return TRUE;
     }
     let title = String::from_utf16_lossy(&tb[..n as usize]);
-    let mut pid = 0u32;
-    GetWindowThreadProcessId(hwnd, Some(&mut pid));
-    if pid == ctx.me || pid == 0 {
-        return TRUE;
-    }
     let mut cls = [0u16; 64];
     let cn = GetClassNameW(hwnd, &mut cls);
     let class = String::from_utf16_lossy(&cls[..cn.max(0) as usize]);
@@ -129,6 +133,10 @@ unsafe extern "system" fn enum_cb(hwnd: HWND, lp: LPARAM) -> BOOL {
 }
 
 unsafe extern "system" fn child_cb(hwnd: HWND, lp: LPARAM) -> BOOL {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| child_cb_impl(hwnd, lp))).unwrap_or(FALSE)
+}
+
+unsafe fn child_cb_impl(hwnd: HWND, lp: LPARAM) -> BOOL {
     let ctx = &mut *(lp.0 as *mut (u32, *mut u32));
     let mut pid = 0u32;
     GetWindowThreadProcessId(hwnd, Some(&mut pid));
@@ -201,7 +209,7 @@ pub fn activate(h: isize) {
             return;
         }
         if IsIconic(hwnd).as_bool() {
-            let _ = ShowWindow(hwnd, SW_RESTORE);
+            let _ = ShowWindowAsync(hwnd, SW_RESTORE);
         }
         // Alt tap lets SetForegroundWindow through the foreground lock.
         let inputs = [
@@ -210,12 +218,12 @@ pub fn activate(h: isize) {
         ];
         let _ = SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
         let _ = SetForegroundWindow(hwnd);
-        let _ = BringWindowToTop(hwnd);
+        let _ = SetWindowPos(hwnd, Some(HWND_TOP), 0, 0, 0, 0, SWP_ASYNCWINDOWPOS | SWP_NOMOVE | SWP_NOSIZE);
     }
 }
 pub fn minimize(h: isize) {
     unsafe {
-        let _ = ShowWindow(hw(h), SW_MINIMIZE);
+        let _ = ShowWindowAsync(hw(h), SW_MINIMIZE);
     }
 }
 pub fn close_window(h: isize) {
@@ -308,6 +316,10 @@ fn hide_tray_windows() {
     }
 }
 pub fn taskbar_hide() {
+    if crate::shell_async() && !crate::shell::is_worker() {
+        crate::shell::post("taskbar".into(), taskbar_hide);
+        return;
+    }
     use std::sync::atomic::Ordering::SeqCst;
     let Ok(tray) = (unsafe { FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()) }) else { return };
     if !TB_HIDDEN.load(SeqCst) {
@@ -330,13 +342,19 @@ pub fn taskbar_ensure() {
 }
 /// After an Explorer restart the shell forgot our auto-hide state: apply it again.
 pub fn taskbar_reapply() {
-    use std::sync::atomic::Ordering::SeqCst;
-    if TB_HIDDEN.load(SeqCst) {
-        TB_HIDDEN.store(false, SeqCst);
-        taskbar_hide();
+    if crate::shell_async() && !crate::shell::is_worker() {
+        crate::shell::post("taskbar".into(), taskbar_reapply);
+        return;
     }
+    use std::sync::atomic::Ordering::SeqCst;
+    TB_HIDDEN.store(false, SeqCst);
+    taskbar_hide();
 }
 pub fn taskbar_restore() {
+    if crate::shell_async() && !crate::shell::is_worker() {
+        crate::shell::post("taskbar".into(), taskbar_restore);
+        return;
+    }
     use std::sync::atomic::Ordering::SeqCst;
     let prev = if TB_HIDDEN.load(SeqCst) { TB_PREV.load(SeqCst) } else { std::fs::read_to_string(tb_state_path()).ok().and_then(|t| t.trim().parse::<u32>().ok()).unwrap_or(2) };
     unsafe {
@@ -348,7 +366,9 @@ pub fn taskbar_restore() {
         }
         let mut res = 0usize;
         let t = wide("TraySettings");
-        let _ = SendMessageTimeoutW(HWND(0xFFFF as *mut _), 0x1A, WPARAM(0), LPARAM(t.as_ptr() as isize), SMTO_ABORTIFHUNG, 500, Some(&mut res));
+        if let Ok(tray) = FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()) {
+            let _ = SendMessageTimeoutW(tray, 0x1A, WPARAM(0), LPARAM(t.as_ptr() as isize), SMTO_ABORTIFHUNG, 500, Some(&mut res));
+        }
     }
     TB_HIDDEN.store(false, SeqCst);
     let _ = std::fs::remove_file(tb_state_path());
@@ -371,6 +391,11 @@ pub fn set_work_area(top: i32, bottom: i32) {
 /// Register `hwnd` as an AppBar on the top (edge 1) or bottom (edge 3) of `mon`, `thick` px tall; 0 removes it.
 /// Windows then keeps maximized/snapped windows out of the strip, like the C# build.
 pub fn appbar_reserve(hwnd: HWND, edge: u32, thick: i32, mon: RECT) {
+    if crate::shell_async() && !crate::shell::is_worker() {
+        let h = hwnd.0 as isize;
+        crate::shell::post(format!("appbar:{}", h), move || appbar_reserve(hw(h), edge, thick, mon));
+        return;
+    }
     use windows::Win32::UI::Shell::*;
     use std::sync::Mutex;
     static REG: Mutex<Vec<isize>> = Mutex::new(Vec::new());

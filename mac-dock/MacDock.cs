@@ -1,4 +1,4 @@
-// MacDock - a lightweight macOS-style dock for Windows.
+﻿// MacDock - a lightweight macOS-style dock for Windows.
 //
 // dock.txt (in %APPDATA%\MacDock) controls what is pinned:
 //   - apps (.exe / .lnk), folders, files, websites (https://...), shell:/ms-settings: links, and [start]
@@ -103,6 +103,7 @@ namespace MacDock
         [STAThread]
         static void Main(string[] args)
         {
+            SetCfg.Refresh(); // before creating any windows
             // Safety net: "MacDock.exe /restore" brings the Windows taskbar back if the dock was killed while it was hidden.
             if (args.Any(a => a.Equals("/restore", StringComparison.OrdinalIgnoreCase)))
             {
@@ -181,7 +182,7 @@ try { Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.AboveNorm
             SetUi.EnsureAutostart(); Program.T("autostart"); // only applies the choice made in the installer or Settings
 Typography.Configure(AppPaths.Config); Program.T("typo");
 
- T("pre-dock"); var dock = new DockForm(); T("dock-ctor"); try { dock.Show(); Application.DoEvents(); } catch (Exception exs) { Log(exs); } T("dock-shown");
+ T("pre-dock"); ShellWorker.Enabled = true; var dock = new DockForm(); T("dock-ctor"); try { dock.Show(); Application.DoEvents(); } catch (Exception exs) { Log(exs); } T("dock-shown");
                 dock.VisibleChanged += (s0, e0) => { if (dock.Visible) Log("READY dock visible " + (int)(DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds + " ms after process start"); };
                 var quitEvt = new System.Threading.EventWaitHandle(false, System.Threading.EventResetMode.AutoReset, "MacDockQuitEvent");
                 new System.Threading.Thread(() =>
@@ -224,7 +225,7 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
                         if (!dock.IsHandleCreated || dock.IsDisposed) return;
                         dock.BeginInvoke((Action)(() =>
                         {
-                            try { dock.Reassert(); bar.Reposition(); island.Reposition(); if (!Fullscreen.Active) { DockForm.KeepOnTop(bar); if (IslandForm.Enabled) DockForm.KeepOnTop(island); } } catch (Exception ex) { Program.Log(ex); }
+                            try { if (dock.IsStopping) return; dock.Reassert(); bar.Reposition(); island.Reposition(); if (!Fullscreen.Active) { DockForm.KeepOnTop(bar); if (IslandForm.Enabled) DockForm.KeepOnTop(island); } } catch (Exception ex) { Program.Log(ex); }
                         }));
                     }
                     catch (Exception ex) { Program.Log(ex); }
@@ -253,7 +254,7 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
                     {
                         try
                         {
-                            if (dock.IsDisposed) return;
+                            if (dock.IsDisposed || dock.IsStopping) return;
                             Fullscreen.Update();
                             if (Fullscreen.Active) return; // a fullscreen app owns the display: leave dock, bar and island hidden
                             if (!dock.Visible) { dock.Show(); dock.Reassert(); }
@@ -293,7 +294,7 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
         }
 
         // Errors go to %LOCALAPPDATA%\MacDock\dock.log instead of a modal dialog.
-        // UI-thread stall detector: a background thread posts a ping to the UI thread every 500 ms; if the answer takes >1.2 s it logs "UI STALL" with the duration and the hottest threads' CPU.
+        // Background 500 ms heartbeat; log after 1.5 s with the UI native thread ID and last operation.
         [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
         static Dictionary<int, double> ThreadCpu() { var d = new Dictionary<int, double>(); try { foreach (ProcessThread t in Process.GetCurrentProcess().Threads) try { d[t.Id] = t.TotalProcessorTime.TotalMilliseconds; } catch { } } catch { } return d; }
         static string ThreadDelta(Dictionary<int, double> a, int uiId)
@@ -302,62 +303,44 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
             foreach (var kv in b) { double was; a.TryGetValue(kv.Key, out was); double dlt = kv.Value - was; if (dlt >= 200 || kv.Key == uiId) l.Add((kv.Key == uiId ? "UI" : "t" + kv.Key) + "=" + (int)dlt + "ms"); }
             return string.Join(" ", l.ToArray());
         }
-        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] struct MemCounters { public uint cb, PageFaultCount; public UIntPtr a, b, c, d, e, f, g, h; }
-        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool K32GetProcessMemoryInfo(IntPtr process, out MemCounters c, uint cb);
-        static uint PageFaults() { MemCounters m; return K32GetProcessMemoryInfo((IntPtr)(-1), out m, (uint)System.Runtime.InteropServices.Marshal.SizeOf(typeof(MemCounters))) ? m.PageFaultCount : 0; }
-        static uint faults0;
         internal static void StartStallWatch(Form ui)
         {
-            int uiId = (int)GetCurrentThreadId(); Dictionary<int, double> cpu0 = null;
-            var t = new System.Threading.Thread(() =>
-            {
-                long lastPong = Environment.TickCount, lastLoop = Environment.TickCount; bool logged = false; long stallStart = 0;
-                var seen = new Dictionary<string, int>(); // breadcrumbs sampled every 500 ms while the UI thread is stuck
-                while (true)
-                {
-                    System.Threading.Thread.Sleep(500);
-                    try
-                    {
-                        if (ui.IsDisposed) return;
-                        long sent = Environment.TickCount;
-                        // Sleep/hibernate pauses this thread too, so a loop gap >5 s means the PC was suspended: that is not a UI hang. Reset instead of killing the dock on wake.
-                        if (sent - lastLoop > 5000) { if (logged) { logged = false; seen.Clear(); } lastPong = sent; Log("StallWatch: system resume gap " + (sent - lastLoop) + " ms, ignored"); }
-                        lastLoop = sent;
-                        long pong = lastPong;
-                        if (sent - pong > 1200)
-                        {
-                            if (!logged) { logged = true; stallStart = pong; cpu0 = ThreadCpu(); seen.Clear(); faults0 = PageFaults(); Log("UI STALL begin (no response for " + (sent - pong) + " ms) last mark=" + Mark + "; DockScan running " + DockScan.RunningMs + " ms"); }
-                            string mk = Mark ?? ""; int c; seen.TryGetValue(mk, out c); seen[mk] = c + 1;
-                            // Frozen for a full minute: restart cleanly instead of leaving a dead dock and bar on screen.
-                            if (sent - pong > 60000 && !QuitRequested) { Log("UI HUNG 60 s at mark=" + mk + ": restarting via MacDockGuard"); Relaunch(); try { TaskbarControl.Restore(); } catch { } Process.GetCurrentProcess().Kill(); } if (c == 0 && seen.Count > 1) Log("UI STALL still stuck, now at mark=" + mk);
-                        }
-                        else if (logged) { logged = false; Log("UI STALL end after ~" + (sent - stallStart) + " ms; page faults " + unchecked(PageFaults() - faults0) + "; cpu: " + ThreadDelta(cpu0, uiId) + "; where: " + string.Join(", ", seen.OrderByDescending(k => k.Value).Take(4).Select(k => k.Key + " x" + k.Value).ToArray())); }
-                        ui.BeginInvoke((Action)(() => { long now = Environment.TickCount; if (logged && now - lastPong > 0) { } lastPong = now; }));
-                    }
-                    catch { }
-                }
-            });
-            t.IsBackground = true; t.Name = "StallWatch"; t.Priority = System.Threading.ThreadPriority.AboveNormal; t.Start();
+            UiStallWatch.Start(ui, Log, () => "mark=" + Mark + "; Shell=" + ShellWorker.Current + "; DockScan=" + DockScan.RunningMs + "ms");
         }
 
         internal static volatile string Mark = ""; // breadcrumb: where the UI thread last announced itself; the stall detector prints it
         internal static void Slow(string what, Stopwatch sw) { if (sw.ElapsedMilliseconds >= 150) Log("SLOW " + what + " " + sw.ElapsedMilliseconds + " ms"); }
         internal static void T(string what) { try { var p = Process.GetCurrentProcess(); Log("T " + what + " wall=" + (int)(DateTime.Now - p.StartTime).TotalMilliseconds + " cpu=" + (int)p.TotalProcessorTime.TotalMilliseconds); } catch { } }
+        static readonly Queue<string> logQueue = new Queue<string>();
+        static bool loggerStarted;
         internal static void Log(string message)
         {
-            Log(new Exception(message));
+            lock (logQueue)
+            {
+                if (logQueue.Count >= 1024) logQueue.Dequeue();
+                logQueue.Enqueue(DateTime.Now.ToString("o") + " " + message);
+                if (!loggerStarted) { loggerStarted = true; new System.Threading.Thread(LogLoop) { IsBackground = true, Name = "Dock log" }.Start(); }
+                System.Threading.Monitor.Pulse(logQueue);
+            }
+        }
+        internal static void Log(Exception ex) { Log(ex.ToString()); }
+        static void LogLoop()
+        {
+            while (true)
+            {
+                string line;
+                lock (logQueue) { while (logQueue.Count == 0) System.Threading.Monitor.Wait(logQueue); line = logQueue.Dequeue(); }
+                try
+                {
+                    string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MacDock");
+                    Directory.CreateDirectory(dir); string path = Path.Combine(dir, "dock.log");
+                    if (File.Exists(path) && new FileInfo(path).Length > 4 * 1024 * 1024) { string old = path + ".old"; if (File.Exists(old)) File.Delete(old); File.Move(path, old); }
+                    File.AppendAllText(path, line + Environment.NewLine);
+                }
+                catch { }
+            }
         }
 
-        internal static void Log(Exception ex)
-        {
-            try
-            {
-                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MacDock");
-                Directory.CreateDirectory(dir);
-                File.AppendAllText(Path.Combine(dir, "dock.log"), DateTime.Now + " " + ex + Environment.NewLine);
-            }
-            catch { }
-        }
     }
 
     // Hides the Windows taskbar while the dock runs: turns on auto-hide (so the work area is released)
@@ -386,7 +369,7 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string cls, string title);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
 
-        static bool hidden;
+        static volatile bool hidden;
         static uint previousState = ABS_ALWAYSONTOP;
 
         public static bool IsHidden { get { return hidden; } }
@@ -397,6 +380,7 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
 
         public static void Hide()
         {
+            if (ShellWorker.Enabled && !ShellWorker.IsWorker) { ShellWorker.Post("taskbar", Hide); return; }
             IntPtr tray = FindWindow("Shell_TrayWnd", null);
             if (tray == IntPtr.Zero) return;
 
@@ -425,7 +409,8 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
         // so previousState still holds the user's own setting for /restore.
         public static void Reapply()
         {
-            if (!hidden) return;
+            if (ShellWorker.Enabled && !ShellWorker.IsWorker) { ShellWorker.Post("taskbar", Reapply); return; }
+            if (!hidden) { Hide(); return; }
             IntPtr tray = FindWindow("Shell_TrayWnd", null);
             if (tray == IntPtr.Zero) return;
             APPBARDATA set = NewData(tray);
@@ -436,6 +421,7 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
 
         public static void Restore()
         {
+            if (ShellWorker.Enabled && !ShellWorker.IsWorker) { ShellWorker.Post("taskbar", Restore); return; }
             if (!hidden) return;
             if (Handoff) return; // a new instance takes over; keep it hidden and keep the state file
             hidden = false;
@@ -450,7 +436,7 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
                 SHAppBarMessage(ABM_SETSTATE, ref set);
                 // Nudge Explorer to re-read taskbar settings and relayout (pins can stay blank after SW_HIDE otherwise)
                 IntPtr res;
-                SendMessageTimeout((IntPtr)0xFFFF, 0x1A, IntPtr.Zero, "TraySettings", 2, 500, out res);
+                SendMessageTimeout(tray, 0x1A, IntPtr.Zero, "TraySettings", 2, 500, out res);
                 try { File.Delete(StatePath()); } catch { }
             }
         }
@@ -460,6 +446,7 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
 
         public static void ForceRestore()
         {
+            if (ShellWorker.Enabled && !ShellWorker.IsWorker) { ShellWorker.Post("taskbar", ForceRestore); return; }
             previousState = ABS_ALWAYSONTOP;
             try { uint v; if (uint.TryParse(File.ReadAllText(StatePath()).Trim(), out v)) previousState = v; } catch { }
             hidden = true;
@@ -587,7 +574,6 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
         public Kind Kind;
         public string Target;
         public string Label;
-        public Bitmap WinIcon;  // a running web app window's own icon (fallback when no Start-menu icon is found)
         public string Aumid;    // AppUserModelID of the app's window, when running (Store apps, web apps...)
         public Entry Entry;     // null for running apps that are not pinned
         public int Section;     // 0 pinned apps, 1 running-only apps, 2 right-hand section
@@ -596,6 +582,11 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
         // Icon pre-scaled to whole pixel sizes, so a frame blits 1:1 instead of re-filtering the 96px source.
         public readonly Dictionary<int, Bitmap> Scaled = new Dictionary<int, Bitmap>();
         public Bitmap ScaledFrom;
+        public void ClearScaled()
+        {
+            foreach (Bitmap bitmap in Scaled.Values) bitmap.Dispose();
+            Scaled.Clear(); ScaledFrom = null;
+        }
         public List<IntPtr> Handles = new List<IntPtr>();
         public List<Item> Members; // Split: the app items in the group
         public Spring ScaleSpring = new Spring(1);
@@ -767,7 +758,7 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
         {
             ShowDockOn = true;  // never fully hidden by the "show dock" switch
             string ah = SetCfg.Get("auto-hide-dock");
-            for (int i = 0; ah == null && i < 5; i++) { System.Threading.Thread.Sleep(100); ah = SetCfg.Get("auto-hide-dock"); } // file may be briefly locked at startup
+            // A missing option is normal; never sleep on the UI thread. // file may be briefly locked at startup
             AutoHideOn = ah != null && SetCfg.GetBool("auto-hide-dock", false);
         }
 
@@ -814,19 +805,8 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
             {
                 Rectangle screen = DockScreen.Bounds;
                 int h = PillHeightConst + BottomMargin + 2;
-                var data = new Win32.APPBARDATA();
-                data.cbSize = Marshal.SizeOf(typeof(Win32.APPBARDATA));
-                data.hWnd = Handle;
-                if (!dockReserved)
-                {
-                    data.uCallbackMessage = Win32.RegisterWindowMessage("MacDockDockBar");
-                    Win32.SHAppBarMessage(0, ref data); // ABM_NEW
-                }
-                data.uEdge = 3; // bottom
-                data.rc = new Win32.RECT { Left = screen.Left, Top = screen.Bottom - h, Right = screen.Right, Bottom = screen.Bottom };
-                Win32.SHAppBarMessage(2, ref data); // ABM_QUERYPOS
-                data.rc.Top = data.rc.Bottom - h;
-                Win32.SHAppBarMessage(3, ref data); // ABM_SETPOS
+                var rect = new Win32.RECT { Left = screen.Left, Top = screen.Bottom - h, Right = screen.Right, Bottom = screen.Bottom };
+                ShellWorker.Reserve(Handle, 3, h, rect, Win32.RegisterWindowMessage("MacDockDockBar"));
                 dockReserved = true;
                 dockReservedHeight = h;
                 DockClamp.Top = screen.Bottom - h; DockClamp.Monitor = screen; DockClamp.Start(); // backstop for apps that ignore the work area
@@ -839,10 +819,7 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
             if (!dockReserved) return;
             dockReserved = false;
             DockClamp.Top = 0;
-            var data = new Win32.APPBARDATA();
-            data.cbSize = Marshal.SizeOf(typeof(Win32.APPBARDATA));
-            data.hWnd = Handle;
-            Win32.SHAppBarMessage(1, ref data); // ABM_REMOVE
+            if (IsHandleCreated) ShellWorker.Reserve(Handle, 3, 0, new Win32.RECT(), 0);
         }
 
         // Dock size / magnification, kept next to the exe in docksize.txt ("size=48" / "magnify=1.75").
@@ -925,8 +902,9 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
 
             Program.T("ctor-a"); LoadConfig(); Program.T("ctor-config");
             ApplyTaskbarSetting(); Program.T("ctor-taskbar");
+            UiMetadata.Changed = () => { try { if (IsHandleCreated && !IsDisposed && System.Threading.Interlocked.Exchange(ref metadataPost, 1) == 0) BeginInvoke((Action)(() => { System.Threading.Interlocked.Exchange(ref metadataPost, 0); RebuildSoon(); })); } catch { System.Threading.Interlocked.Exchange(ref metadataPost, 0); } };
             IconWorker.Build = BuildIcon; IconWorker.WebFallback = IsWebFallback; IconWorker.Ready = IconReady;
-            DockScan.Want(entries.Select(x => x.Target)); DockScan.ScanNow(configPath); Program.T("ctor-scan");
+            DockScan.Want(entries.Select(x => x.Target)); DockScan.Configure(configPath); Program.T("ctor-scan");
             RebuildItems(); Program.T("ctor-rebuild");
             DockScan.Start(this, () => RebuildItems()); // later scans run in the background and rebuild only when something changed
             animTimer.Start();
@@ -1100,7 +1078,7 @@ Theme.Refresh();
             RegisterToggleKey();
             UpdateReservation();
             Redraw();
-            BeginInvoke(new Action(Genie.Warm)); // build the genie overlay now, so the first minimize isn't slow
+            BeginInvoke(new Action(() => { if (!stopping) Genie.Warm(); })); // build the genie overlay now, so the first minimize isn't slow
         }
 
         // ---------- drawing ----------
@@ -1109,7 +1087,7 @@ Theme.Refresh();
         // Fully transparent pixels let clicks fall through to whatever is underneath.
         void Redraw()
         {
-            if (!IsHandleCreated || Width <= 0 || Height <= 0) return;
+            if (stopping || IsDisposed || Disposing || !IsHandleCreated || Width <= 0 || Height <= 0) return;
             if (surface == null || surface.Width != Width || surface.Height != Height)
             {
                 if (surface != null) surface.Dispose();
@@ -1231,11 +1209,11 @@ Theme.Refresh();
         {
             int sz = (int)Math.Round(Math.Min(r.Width, r.Height));
             if (it.Icon == null || sz < 4 || sz > 200) { if (it.Icon != null) g.DrawImage(it.Icon, r); return; }
-            if (it.ScaledFrom != it.Icon) { it.Scaled.Clear(); it.ScaledFrom = it.Icon; }
+            if (it.ScaledFrom != it.Icon) { it.ClearScaled(); it.ScaledFrom = it.Icon; }
             Bitmap b;
             if (!it.Scaled.TryGetValue(sz, out b))
             {
-                if (it.Scaled.Count > 64) it.Scaled.Clear();
+                if (it.Scaled.Count > 64) { it.ClearScaled(); it.ScaledFrom = it.Icon; }
                 b = new Bitmap(sz, sz, PixelFormat.Format32bppPArgb);
                 using (Graphics bg = Graphics.FromImage(b))
                 {
@@ -1299,8 +1277,12 @@ Theme.Refresh();
         }
 
         // Runs each tick: reads the cursor, eases each icon toward its target size, and redraws only when something moved.
+        internal bool IsStopping { get { return stopping; } }
+        bool stopping;
+        bool closeReady;
         void Step()
         {
+            if (stopping || IsDisposed || Disposing) return;
             if (hideTaskbar) TaskbarControl.EnsureHidden(); // Explorer can re-show it at any time
 
             // Dock switched off and already out of sight: nothing to poll, draw or react to until it is switched on again.
@@ -1679,9 +1661,8 @@ Theme.Refresh();
         // Moves one pin's line within dock.txt: just before the pin that follows it, or to the end of its section.
         void ReorderPin(Entry moved, Entry next, int section)
         {
-            try
+            ConfigStore.Edit(lines =>
             {
-                List<string> lines = File.ReadAllLines(configPath).ToList();
                 int from = lines.FindIndex(l => l == moved.Raw);
                 if (from < 0) return;
                 lines.RemoveAt(from);
@@ -1700,9 +1681,7 @@ Theme.Refresh();
                 else to = lines.Count;
 
                 lines.Insert(to, moved.Raw);
-                File.WriteAllLines(configPath, lines);
-            }
-            catch { }
+            });
         }
 
         [DllImport("user32.dll")]
@@ -1752,6 +1731,7 @@ Theme.Refresh();
         System.Windows.Forms.Timer rebuildSoon;
         internal void RebuildSoon()
         {
+            if (stopping || IsDisposed || Disposing) return;
             if (rebuildSoon == null) { rebuildSoon = new System.Windows.Forms.Timer { Interval = 350 }; rebuildSoon.Tick += (s, e) => { rebuildSoon.Stop(); RebuildItems(); }; }
             rebuildSoon.Stop(); rebuildSoon.Start();
         }
@@ -1759,6 +1739,7 @@ Theme.Refresh();
         void RebuildItems() { var sw = Stopwatch.StartNew(); try { RebuildItems0(); } finally { Program.Slow("RebuildItems", sw); } }
         void RebuildItems0()
         {
+            if (stopping || IsDisposed || Disposing) return;
             Program.Mark = "RebuildItems";             if (dragItem != null) return; // the order on screen is mid-change; it is saved when the icon is dropped
 
             Program.Mark = "RebuildItems:config";
@@ -1873,9 +1854,10 @@ Theme.Refresh();
             var oldX = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
             foreach (Item old in items) oldX[old.Key] = Left + old.Rect.Left; // on-screen position before the change
 
+            foreach (Item old in items) old.ClearScaled();
 Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.AddEntryItems", swp);
             var fans = list.Where(fi => fi.Kind == Kind.Folder).Select(fi => Environment.ExpandEnvironmentVariables(fi.Target)).ToList();
-            if (fans.Count > 0) System.Threading.ThreadPool.QueueUserWorkItem(_ => { foreach (string f in fans) try { DownloadsFan.Prefetch(f); } catch { } }); // warm the fan caches (its folder stamp check is disk I/O)
+            foreach (string f in fans) { string folder = f; UiMetadata.Get("fan:" + folder, () => { DownloadsFan.Prefetch(folder); return true; }, false); } // warm the fan caches (its folder stamp check is disk I/O)
             if (hoverIndex >= items.Count) hoverIndex = -1;
             refreshTimer.Interval = items.Any(i => i.LaunchStart != DateTime.MinValue || i.FocusUntil != DateTime.MinValue) ? 500 : 2000;
             FitCanvas();
@@ -1929,7 +1911,7 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
                 Program.Mark = "NewItem:aumid " + target;
                 foreach (IntPtr h in win.Take(3))
                 {
-                    string id = Pwa.AumidOfWindow(h);
+                    string id = CachedAumid(h);
                     if (string.IsNullOrEmpty(id) || Pwa.IsWebAppId(id)) continue; // web apps share the browser's exe
                     it.Aumid = id;
                     lock (AppDirectory.Names)
@@ -1940,8 +1922,7 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
                     break;
                 }
             }
-            if (kind == Kind.App && Pwa.IsWebAppId(Pwa.IdOfTarget(target)) && running.TryGetValue(target, out win))
-                { Program.Mark = "NewItem:winicon " + target; foreach (IntPtr h in win.Take(3)) { it.WinIcon = Pwa.WindowIcon(h); if (it.WinIcon != null) break; } }
+            if (runKey != null && running.TryGetValue(runKey, out win)) it.Handles = new List<IntPtr>(win);
             it.Icon = GetIcon(it, runKey != null && prevKeys.Count > 0 && !prevKeys.Contains(it.Key));
 
             List<IntPtr> handles;
@@ -1989,33 +1970,7 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
         {
             string name;
             lock (AppDirectory.Names) { if (!AppDirectory.Names.TryGetValue(id, out name)) return null; }
-            string[] info;
-            if (!AppLnkCache.TryGetValue(name, out info))
-            {
-                info = null;
-                try
-                {
-                    dynamic sh = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
-                    foreach (string dir in new[] { Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData) })
-                    {
-                        string root = Path.Combine(dir, @"Microsoft\Windows\Start Menu\Programs");
-                        if (!Directory.Exists(root)) continue;
-                        foreach (string f in Directory.GetFiles(root, name + ".lnk", SearchOption.AllDirectories))
-                        {
-                            dynamic sc = sh.CreateShortcut(f);
-                            string args = (string)sc.Arguments ?? "", exe = (string)sc.TargetPath;
-                            int i = args.IndexOf("--app=", StringComparison.OrdinalIgnoreCase);
-                            if (i < 0 || string.IsNullOrEmpty(exe)) continue;
-                            string url = args.Substring(i + 6).Trim().Trim('"');
-                            int sp = url.IndexOf('"'); if (sp >= 0) url = url.Substring(0, sp);
-                            if (url.Length > 0) { info = new[] { Environment.ExpandEnvironmentVariables(exe), url }; break; }
-                        }
-                        if (info != null) break;
-                    }
-                }
-                catch { }
-                AppLnkCache[name] = info;
-            }
+            string[] info = UiMetadata.Get("web-lnk:" + name, () => ReadWebShortcut(name), (string[])null);
             if (info == null) return null;
             string key = running.Keys.FirstOrDefault(k => string.Equals(k, info[0], StringComparison.OrdinalIgnoreCase));
             if (key == null) return null;
@@ -2028,19 +1983,59 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
             return found.Count > 0 ? found : null;
         }
 
-        static string ResolveLnk(string path)
+        static string[] ReadWebShortcut(string name)
+        {
+            string[] info;
+                info = null;
+                object shell = null;
+                try
+                {
+                    dynamic sh = shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+                    foreach (string dir in new[] { Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData) })
+                    {
+                        string root = Path.Combine(dir, @"Microsoft\Windows\Start Menu\Programs");
+                        if (!Directory.Exists(root)) continue;
+                        foreach (string f in Directory.GetFiles(root, name + ".lnk", SearchOption.AllDirectories))
+                        {
+                            dynamic sc = sh.CreateShortcut(f);
+                            string args, exe;
+                            try { args = (string)sc.Arguments ?? ""; exe = (string)sc.TargetPath; }
+                            finally { Marshal.FinalReleaseComObject(sc); }
+                            int i = args.IndexOf("--app=", StringComparison.OrdinalIgnoreCase);
+                            if (i < 0 || string.IsNullOrEmpty(exe)) continue;
+                            string url = args.Substring(i + 6).Trim().Trim('"');
+                            int sp = url.IndexOf('"'); if (sp >= 0) url = url.Substring(0, sp);
+                            if (url.Length > 0) { info = new[] { Environment.ExpandEnvironmentVariables(exe), url }; break; }
+                        }
+                        if (info != null) break;
+                    }
+                }
+                catch { }
+                finally { if (shell != null) Marshal.FinalReleaseComObject(shell); }
+            return info;
+        }
+
+        static string CachedAumid(IntPtr h)
+        {
+            uint pid; NativeMethods.GetWindowThreadProcessId(h, out pid);
+            return UiMetadata.Get("aumid:" + h + ":" + pid, () => Pwa.AumidOfWindow(h), (string)null);
+        }
+
+        static string ResolveLnk(string path) { return UiMetadata.Get("lnk:" + path, () => ResolveLnkCore(path), (string)null); }
+        static string ResolveLnkCore(string path)
         {
             string r;
-            if (LnkCache.TryGetValue(path, out r)) return r;
+
             r = null;
             try
             {
-                dynamic sh = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
-                r = (string)sh.CreateShortcut(path).TargetPath;
+                object shell = null, shortcut = null;
+                try { shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")); shortcut = ((dynamic)shell).CreateShortcut(path); r = (string)((dynamic)shortcut).TargetPath; }
+                finally { if (shortcut != null) Marshal.FinalReleaseComObject(shortcut); if (shell != null) Marshal.FinalReleaseComObject(shell); }
                 r = string.IsNullOrEmpty(r) ? null : Environment.ExpandEnvironmentVariables(r);
             }
             catch { }
-            LnkCache[path] = r;
+
             return r;
         }
 
@@ -2073,7 +2068,7 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
                 if (kv.Key.StartsWith(Pwa.AppsFolder, StringComparison.OrdinalIgnoreCase)) continue; // web apps match by exact key above
                 foreach (IntPtr h in kv.Value.Take(4))
                 {
-                    string a = Pwa.AumidOfWindow(h);
+                    string a = CachedAumid(h);
                     if (!string.IsNullOrEmpty(a) && string.Equals(a, id, StringComparison.OrdinalIgnoreCase)) return kv.Key;
                 }
             }
@@ -2097,6 +2092,11 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
         }
 
         static string DefaultLabel(Kind kind, string target)
+        {
+            if (kind != Kind.App || ShellIcons.IsAppsFolderItem(target)) return DefaultLabelCore(kind, target);
+            return UiMetadata.Get("label:" + target, () => DefaultLabelCore(kind, target), Path.GetFileNameWithoutExtension(target));
+        }
+        static string DefaultLabelCore(Kind kind, string target)
         {
             if (target == UacTarget) return "User Account Control";
             switch (kind)
@@ -2309,15 +2309,16 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
 
         void LoadConfig()
         {
-            if (!File.Exists(configPath)) File.WriteAllLines(configPath, DefaultConfig);
-            configStamp = File.GetLastWriteTime(configPath);
+            ConfigStore.Defaults(DefaultConfig);
+            configStamp = ConfigStore.Stamp;
+            string[] configLines = ConfigStore.Snapshot();
 
             entries = new List<Entry>();
             hideTaskbar = true;
             int section = 0;
             bool pendingSep = false;
 
-            foreach (string raw in File.ReadAllLines(configPath))
+            foreach (string raw in configLines)
             {
                 string line = raw.Trim();
                 if (line.Length == 0 || line.StartsWith("#")) continue;
@@ -2347,16 +2348,16 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
 
         void ApplyTaskbarSetting()
         {
-            if (hideTaskbar && !TaskbarControl.IsHidden) TaskbarControl.Hide();
-            else if (!hideTaskbar && TaskbarControl.IsHidden) TaskbarControl.Restore();
+            // Queue the desired state even if a previous change has not finished yet.
+            if (hideTaskbar) TaskbarControl.Hide();
+            else TaskbarControl.Restore();
         }
 
         // Adds a line to dock.txt: apps go before the --- line, everything else after it.
         void AddPin(string line, string target, int section)
         {
-            try
+            ConfigStore.Edit(lines =>
             {
-                List<string> lines = File.ReadAllLines(configPath).ToList();
                 foreach (string l in lines)
                 {
                     string t = l.Trim();
@@ -2375,9 +2376,7 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
                     if (sep < 0) lines.Add("---");
                     lines.Add(line);
                 }
-                File.WriteAllLines(configPath, lines);
-            }
-            catch { }
+            });
             LoadConfig();
             RebuildItems();
         }
@@ -2385,25 +2384,21 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
         // User separators are "===" lines in dock.txt; they stay put when icons are reordered and survive restarts and updates.
         void AddSeparatorAfter(Entry e)
         {
-            try
+            ConfigStore.Edit(lines =>
             {
-                List<string> lines = File.ReadAllLines(configPath).ToList();
                 int i = lines.FindIndex(l => l == e.Raw);
                 if (i < 0) return;
                 if (i + 1 < lines.Count && lines[i + 1].Trim() == "===") return;
                 lines.Insert(i + 1, "===");
-                File.WriteAllLines(configPath, lines);
-            }
-            catch { }
+            });
             LoadConfig();
             RebuildItems();
         }
 
         void RemoveSeparatorBefore(Entry e)
         {
-            try
+            ConfigStore.Edit(lines =>
             {
-                List<string> lines = File.ReadAllLines(configPath).ToList();
                 int i = lines.FindIndex(l => l == e.Raw);
                 for (i--; i >= 0; i--)
                 {
@@ -2411,26 +2406,21 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
                     if (t == "===") { lines.RemoveAt(i); break; }
                     if (t.Length > 0 && !t.StartsWith("#")) break;
                 }
-                File.WriteAllLines(configPath, lines);
-            }
-            catch { }
+            });
             LoadConfig();
             RebuildItems();
         }
 
         void RemovePin(string raw)
         {
-            try
+            ConfigStore.Edit(lines =>
             {
-                List<string> lines = File.ReadAllLines(configPath).ToList();
                 int index = lines.FindIndex(l => l == raw);
                 if (index >= 0)
                 {
                     lines.RemoveAt(index);
-                    File.WriteAllLines(configPath, lines);
-                }
-            }
-            catch { }
+                    }
+            });
             LoadConfig();
             RebuildItems();
         }
@@ -2451,8 +2441,10 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
         // Re-reads every icon, e.g. after the icon pack changed.
         public void RefreshIcons()
         {
-            foreach (Bitmap b in iconCache.Values) b.Dispose();
+            IconWorker.Invalidate();
+                foreach (Bitmap b in iconCache.Values) b.Dispose();
             iconCache.Clear();
+            foreach (Item old in items) old.ClearScaled();
             items = new List<Item>(); // drop references to the disposed bitmaps before rebuilding
             RebuildItems();
         }
@@ -2517,6 +2509,7 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
 
         protected override void OnMouseDown(MouseEventArgs e)
         {
+            if (stopping) return;
             base.OnMouseDown(e);
             if (e.Button != MouseButtons.Left) return;
 
@@ -2532,6 +2525,7 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
 
         protected override void OnMouseUp(MouseEventArgs e)
         {
+            if (stopping) return;
             base.OnMouseUp(e);
             if (dragItem != null) { EndDrag(); return; } // dropping after a long press is not a click
             pressItem = null;
@@ -2875,20 +2869,67 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
             if (text != null) AddWebsite(text);
         }
 
+        void CancelPointerInteraction()
+        {
+            pressItem = null; dragItem = null; hoverIndex = -1; dropIndex = -1;
+            Capture = false;
+            if (preview != null) { preview.Close(); preview = null; previewItem = null; }
+        }
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            if (!Visible) CancelPointerInteraction();
+            base.OnVisibleChanged(e);
+        }
+        protected override void OnMouseCaptureChanged(EventArgs e)
+        {
+            if (!Capture) { pressItem = null; dragItem = null; }
+            base.OnMouseCaptureChanged(e);
+        }
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            base.OnFormClosing(e);
+            if (e.Cancel || closeReady) return;
+            // Keep the pump and HWNDs alive while Explorer unregisters our AppBars.
+            // Never Join/Wait here: Explorer may be waiting for this UI to reply.
+            e.Cancel = true;
+            if (stopping) return;
+            stopping = true;
+            Program.Log("Dock shutdown: stopping input before Explorer cleanup");
+            animTimer.Stop(); refreshTimer.Stop(); vsync.Sleep();
+            if (rebuildSoon != null) rebuildSoon.Stop();
+            CancelPointerInteraction();
+            Genie.Uninstall(); WindowTheme.Uninstall(); IconWorker.Invalidate();
+            ReleaseBottom();
+            foreach (Form f in Application.OpenForms)
+            {
+                TopBar bar = f as TopBar;
+                if (bar != null) bar.PrepareShellShutdown();
+            }
+            TaskbarControl.Restore();
+            ShellWorker.Post("shutdown-complete", () =>
+            {
+                try { BeginInvoke((Action)(() => { closeReady = true; Close(); })); } catch { }
+            });
+        }
+
+        bool stoppingDisposed;
         protected override void Dispose(bool disposing)
         {
-            if (disposing)
+            if (disposing && !stoppingDisposed)
             {
+                stoppingDisposed = true; stopping = true;
+                vsync.Dispose(); animTimer.Dispose(); refreshTimer.Dispose();
+                if (rebuildSoon != null) rebuildSoon.Dispose();
+                CancelPointerInteraction();
                 Genie.Uninstall();
                 WindowTheme.Uninstall();
                 ReleaseBottom();
                 TaskbarControl.Restore();
+                IconWorker.Invalidate();
+                foreach (Item old in items) old.ClearScaled();
                 foreach (Bitmap b in iconCache.Values) b.Dispose();
                 if (surface != null) surface.Dispose();
                 if (popup != null) popup.Close();
-                vsync.Dispose();
-                animTimer.Dispose();
-                refreshTimer.Dispose();
             }
             base.Dispose(disposing);
         }
@@ -2927,9 +2968,9 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
                 }
                 return bmp;
             }
-            // New icon: the worker loads it (disk cache first) or builds it. Wait a moment so it usually appears at once;
+            // New icon: the worker loads it (disk cache first) or builds it without waiting;
             // otherwise a placeholder shows and the real icon is swapped in when ready (IconReady).
-            bmp = IconWorker.Request(this, key, it, disk, force, 150);
+            bmp = IconWorker.Request(this, key, it, disk, force, 0);
             if (bmp != null)
             {
                 iconCache[key] = bmp;
@@ -2940,17 +2981,18 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
         }
         static Bitmap placeholder;
 
+        int metadataPost;
         void IconReady(string key, Bitmap bmp)
         {
             iconCache[key] = bmp; // a replaced bitmap is left to the GC: an item on screen may still draw it
             iconStamp[key] = new KeyValuePair<long, DateTime>(DockScan.Stamp(key.StartsWith("@") ? null : key), DateTime.UtcNow);
-            RebuildItems();
+            RebuildSoon();
         }
 
         static bool IsWebFallback(Item it)
         {
             // A web app with no icon found yet shows the logo for now: don't let that stick on disk.
-            return it.Kind == Kind.App && it.WinIcon == null && Pwa.IsWebAppId(Pwa.IdOfTarget(it.Target)) && Pwa.IconForId(Pwa.IdOfTarget(it.Target), it.Label) == null;
+            return it.Kind == Kind.App && Pwa.IsWebAppId(Pwa.IdOfTarget(it.Target)) && Pwa.IconForId(Pwa.IdOfTarget(it.Target), it.Label) == null;
         }
 
         static Bitmap BuildIcon(Item it)
@@ -2989,7 +3031,7 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
                     {
                         bool isWeb = Pwa.IsWebAppId(Pwa.IdOfTarget(it.Target));
                         Bitmap webIcon = isWeb ? Pwa.IconForId(Pwa.IdOfTarget(it.Target), it.Label) : null; // web apps keep their own icon
-                        if (webIcon == null && it.WinIcon != null) webIcon = it.WinIcon; // else the icon the app's own window carries
+                        if (webIcon == null && isWeb) foreach (IntPtr h in it.Handles.Take(3)) { webIcon = Pwa.WindowIcon(h); if (webIcon != null) break; } // else the icon the app's own window carries
                         if (isWeb && webIcon == null) return Tile(Logo()); // never fall back to the browser's icon
                         return Tile(webIcon ?? ShellIcons.Load(it.Target, IconSource) ?? Logo());
                     }

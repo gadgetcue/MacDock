@@ -66,9 +66,16 @@ pub fn expand_env(s: &str) -> String {
     out
 }
 
-static LOG: std::sync::Mutex<()> = std::sync::Mutex::new(());
+static LOG: std::sync::OnceLock<std::sync::mpsc::SyncSender<String>> = std::sync::OnceLock::new();
 pub fn log(msg: &str) {
-    let _g = LOG.lock();
+    let tx = LOG.get_or_init(|| {
+        let (tx, rx) = std::sync::mpsc::sync_channel::<String>(1024);
+        std::thread::spawn(move || { while let Ok(line) = rx.recv() { write_log(&line); } });
+        tx
+    });
+    let _ = tx.try_send(msg.to_string());
+}
+fn write_log(msg: &str) {
     let p = base_dir().join("dock-rs.log");
     if let Ok(m) = std::fs::metadata(&p) {
         if m.len() > 512 * 1024 {

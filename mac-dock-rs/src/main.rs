@@ -19,12 +19,14 @@ mod islandx;
 mod localsend;
 mod launchpad;
 mod media;
+mod metadata;
 mod mission;
 mod netinfo;
 mod notify;
 mod panel;
 mod preview;
 mod settings;
+mod shell;
 mod snap;
 mod spotlight;
 mod status;
@@ -54,6 +56,12 @@ pub const WM_WINS_CHANGED: u32 = WM_APP + 2;
 pub const WM_STATUS: u32 = WM_APP + 3;
 pub const WM_NOTIFY_NEW: u32 = WM_APP + 4;
 pub const WM_MEDIA: u32 = WM_APP + 5;
+const WM_SCAN_READY: u32 = WM_APP + 40;
+const WM_HEARTBEAT: u32 = WM_APP + 41;
+const WM_SHELL_CLOSED: u32 = WM_APP + 44;
+static QUITTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub(crate) fn shell_async() -> bool { MSG_HWND.load(std::sync::atomic::Ordering::Relaxed) != 0 }
+
 pub const WM_GENIE: u32 = WM_APP + 8;
 
 pub const ID_MSG: isize = 1;
@@ -146,7 +154,11 @@ static DIRTY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new
 static MSG_HWND: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 
 unsafe extern "system" fn win_event(_h: HWINEVENTHOOK, ev: u32, hwnd: HWND, id_obj: i32, _c: i32, _t: u32, _ms: u32) {
-    if id_obj != 0 || hwnd.is_invalid() {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| win_event_impl(_h, ev, hwnd, id_obj, _c, _t, _ms))).unwrap_or(())
+}
+
+unsafe fn win_event_impl(_h: HWINEVENTHOOK, ev: u32, hwnd: HWND, id_obj: i32, _c: i32, _t: u32, _ms: u32) {
+    if QUITTING.load(std::sync::atomic::Ordering::Relaxed) || id_obj != 0 || hwnd.is_invalid() {
         return;
     }
     if ev == 0x16 || ev == 0x17 {
@@ -155,13 +167,19 @@ unsafe extern "system" fn win_event(_h: HWINEVENTHOOK, ev: u32, hwnd: HWND, id_o
     }
     if !DIRTY.swap(true, std::sync::atomic::Ordering::SeqCst) {
         let m = MSG_HWND.load(std::sync::atomic::Ordering::SeqCst);
-        let _ = PostMessageW(Some(HWND(m as *mut _)), WM_WINS_CHANGED, WPARAM(0), LPARAM(0));
+        if PostMessageW(Some(HWND(m as *mut _)), WM_WINS_CHANGED, WPARAM(0), LPARAM(0)).is_err() { DIRTY.store(false, std::sync::atomic::Ordering::SeqCst); }
     }
 }
 
 pub unsafe extern "system" fn wndproc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     let id = GetWindowLongPtrW(h, GWLP_USERDATA);
     if id == 0 || APP.is_null() {
+        return DefWindowProcW(h, m, wp, lp);
+    }
+    if QUITTING.load(std::sync::atomic::Ordering::Relaxed) {
+        if m == WM_SHELL_CLOSED { PostQuitMessage(0); return LRESULT(0); }
+        if m == WM_HEARTBEAT { beat(); HEARTBEAT_PENDING.store(false, std::sync::atomic::Ordering::Relaxed); return LRESULT(0); }
+        // Reply to Explorer sent messages, but never run app timers/input during teardown.
         return DefWindowProcW(h, m, wp, lp);
     }
     let r = catch_unwind(AssertUnwindSafe(|| match id {
@@ -194,12 +212,40 @@ pub unsafe extern "system" fn wndproc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -
 
 static TB_MSG: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
+// A single bounded STA worker owns enumeration/COM. A stalled shell operation cannot stop the message pump.
+static WINDOW_RESULT: std::sync::Mutex<Option<Vec<Win>>> = std::sync::Mutex::new(None);
+static WINDOW_SCAN: std::sync::OnceLock<std::sync::mpsc::SyncSender<()>> = std::sync::OnceLock::new();
+fn request_window_scan() {
+    let tx = WINDOW_SCAN.get_or_init(|| {
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        std::thread::spawn(move || unsafe {
+            let initialized = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
+            while rx.recv().is_ok() {
+                if let Ok(wins) = catch_unwind(AssertUnwindSafe(enum_windows)) {
+                    *WINDOW_RESULT.lock().unwrap_or_else(|p| p.into_inner()) = Some(wins);
+                    let h = MSG_HWND.load(std::sync::atomic::Ordering::Relaxed);
+                    if h != 0 { let _ = PostMessageW(Some(hw(h)), WM_SCAN_READY, WPARAM(0), LPARAM(0)); }
+                }
+            }
+            if initialized { CoUninitialize(); }
+        });
+        tx
+    });
+    let _ = tx.try_send(());
+}
+
 pub fn refresh_windows() {
     let a = app();
     if !a.test && a.cfg.s.hide_taskbar {
         taskbar_ensure();
     }
-    a.wins = enum_windows();
+    request_window_scan();
+    update_windows();
+}
+
+fn update_windows() {
+    let a = app();
+    if let Ok(mut result) = WINDOW_RESULT.try_lock() { if let Some(wins) = result.take() { a.wins = wins; } }
     if a.cfg.ob("windowtheme", false) {
         apply_window_theme(&a.wins, a.cfg.s.dark);
     }
@@ -221,6 +267,8 @@ unsafe fn msg_proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
         return LRESULT(0);
     }
     match m {
+        WM_HEARTBEAT => { beat(); HEARTBEAT_PENDING.store(false, std::sync::atomic::Ordering::Relaxed); LRESULT(0) }
+        WM_SCAN_READY => { update_windows(); LRESULT(0) }
         WM_ICONS_READY => {
             if wp.0 == 1 {
                 a.icons.scan_pack(&a.cfg.dir);
@@ -463,21 +511,15 @@ fn reserve() {
     let bar_h = if a.cfg.s.bar_show { a.bar.height() } else { 0 };
     let dock_h = if a.cfg.s.auto_hide { 0 } else { a.dock.strip_h() };
     // SHAppBarMessage can block for hundreds of ms: do it off the UI thread, and skip when nothing changed
-    static LAST: std::sync::Mutex<(i32, i32, i32, i32, i32)> = std::sync::Mutex::new((-1, 0, 0, 0, 0));
-    let key = (bar_h, dock_h, mon.left, mon.top, mon.bottom);
+    static LAST: std::sync::Mutex<(i32, i32, i32, i32, i32, i32)> = std::sync::Mutex::new((-1, 0, 0, 0, 0, 0));
+    let key = (bar_h, dock_h, mon.left, mon.top, mon.right, mon.bottom);
     {
         let mut l = LAST.lock().unwrap();
         if *l != key {
             *l = key;
             let (bh, dh) = (a.bar.hwnd.0 as isize, a.dock.hwnd.0 as isize);
-            std::thread::spawn(move || {
-                if bh != 0 {
-                    appbar_reserve(hw(bh), 1, bar_h, mon);
-                }
-                if dh != 0 {
-                    appbar_reserve(hw(dh), 3, dock_h, mon);
-                }
-            });
+            if bh != 0 { appbar_reserve(hw(bh), 1, bar_h, mon); }
+            if dh != 0 { appbar_reserve(hw(dh), 3, dock_h, mon); }
         }
     }
     let bar_b = if bar_h > 0 { mon.top + bar_h } else { 0 };
@@ -486,7 +528,7 @@ fn reserve() {
 }
 fn release_reservations() {
     let a = app();
-    // the reservation thread may still be registering: wait for the registry lock inside appbar_reserve
+    // Serialized with pending registrations; the UI never waits for an Explorer lock.
     let mon = a.dock.monitor();
     appbar_reserve(a.bar.hwnd, 1, 0, mon);
     appbar_reserve(a.dock.hwnd, 3, 0, mon);
@@ -494,15 +536,20 @@ fn release_reservations() {
 }
 
 fn do_quit() {
+    if QUITTING.swap(true, std::sync::atomic::Ordering::SeqCst) { return; }
+    log("shutdown: input stopped, awaiting Explorer cleanup with message pump alive");
+    unsafe { let _ = ReleaseCapture(); }
     let a = app();
     if !a.test {
         release_reservations();
         set_taskbar_visible(true);
-        reset_work_area();
     }
-    unsafe {
-        PostQuitMessage(0);
-    }
+    let h = a.msg.0 as isize;
+    let test = a.test;
+    shell::post("shutdown-complete".into(), move || {
+        if !test { reset_work_area(); }
+        unsafe { let _ = PostMessageW(Some(hw(h)), WM_SHELL_CLOSED, WPARAM(0), LPARAM(0)); }
+    });
 }
 
 /// Live test hook: write a name to scratch\click.trigger (same as the C# dock).
@@ -560,7 +607,7 @@ fn main() {
                 if let Ok(hw_) = FindWindowW(windows::core::w!("MacDockRsWnd"), windows::core::w!("MacDock")) {
                     let w16: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
                     let cds = windows::Win32::System::DataExchange::COPYDATASTRUCT { dwData: 1, cbData: (w16.len() * 2) as u32, lpData: w16.as_ptr() as *mut _ };
-                    let _ = SendMessageW(hw_, 0x004A, None, Some(LPARAM(&cds as *const _ as isize)));
+                    let _ = SendMessageTimeoutW(hw_, 0x004A, WPARAM(0), LPARAM(&cds as *const _ as isize), SMTO_ABORTIFHUNG | SMTO_BLOCK, 1000, None);
                 }
             }
             return;
@@ -626,7 +673,7 @@ fn main() {
 
         if !test && a.cfg.s.hide_taskbar {
             taskbar_hide_fast();
-            std::thread::spawn(taskbar_hide); // the slow AppBar state change must not hold up the first frame
+            taskbar_hide(); // serialized Explorer worker, never block the first frame
         }
         lap("pre-dock");
         a.dock.create(a.scale, &a.cfg);
@@ -650,7 +697,7 @@ fn main() {
             let _ = TranslateMessage(&m);
             DispatchMessageW(&m);
         }
-        if !test {
+        if !test && !QUITTING.load(std::sync::atomic::Ordering::Relaxed) {
             release_reservations();
             set_taskbar_visible(true);
             reset_work_area();
@@ -696,10 +743,15 @@ fn relaunch() {
     let _ = std::process::Command::new("schtasks").args(["/run", "/tn", "MacDockGuard"]).creation_flags(0x08000000).spawn();
 }
 unsafe extern "system" fn crash_filter(_p: *const windows::Win32::System::Diagnostics::Debug::EXCEPTION_POINTERS) -> i32 {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crash_filter_impl(_p))).unwrap_or(1)
+}
+
+unsafe fn crash_filter_impl(_p: *const windows::Win32::System::Diagnostics::Debug::EXCEPTION_POINTERS) -> i32 {
     log("CRASH: unhandled exception, relaunching through MacDockGuard");
     relaunch();
     1 // EXCEPTION_EXECUTE_HANDLER
 }
+static HEARTBEAT_PENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 fn start_watchdog(test: bool) {
     beat();
     unsafe {
@@ -709,14 +761,23 @@ fn start_watchdog(test: bool) {
     if test {
         return;
     }
-    std::thread::spawn(|| loop {
-        std::thread::sleep(std::time::Duration::from_secs(3));
-        let now = unsafe { windows::Win32::System::SystemInformation::GetTickCount64() };
-        let last = BEAT.load(std::sync::atomic::Ordering::Relaxed);
-        if now.saturating_sub(last) > 25_000 {
-            log("WATCHDOG: UI thread unresponsive for 25 s, restarting");
-            relaunch();
-            std::process::exit(3);
+    std::thread::spawn(|| {
+        let mut last_loop = unsafe { windows::Win32::System::SystemInformation::GetTickCount64() };
+        let mut stalled = false;
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            let now = unsafe { windows::Win32::System::SystemInformation::GetTickCount64() };
+            if now.saturating_sub(last_loop) > 5000 { beat(); stalled = false; }
+            last_loop = now;
+            let delay = now.saturating_sub(BEAT.load(std::sync::atomic::Ordering::Relaxed));
+            if delay >= 1500 && !stalled { stalled = true; log(&format!("UI STALL delay={}ms; capture a dump for the UI stack", delay)); }
+            else if delay < 1500 && stalled { stalled = false; log("UI STALL recovered"); }
+            let h = MSG_HWND.load(std::sync::atomic::Ordering::Relaxed);
+            if h != 0 && !HEARTBEAT_PENDING.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                if unsafe { PostMessageW(Some(hw(h)), WM_HEARTBEAT, WPARAM(0), LPARAM(0)) }.is_err() {
+                    HEARTBEAT_PENDING.store(false, std::sync::atomic::Ordering::Relaxed);
+                }
+            }
         }
     });
 }

@@ -106,7 +106,6 @@ pub struct Dock {
     last: std::time::Instant,
     need_draw: bool,
     pill_rect: (f32, f32, f32, f32),
-    lnk_cache: std::collections::HashMap<String, String>,
     tip_text: String,
     tip_size: (i32, i32),
     tip_pos: (i32, i32),
@@ -142,14 +141,14 @@ pub fn classify(t: &str) -> Kind {
     if l.starts_with("shell:") {
         return Kind::Folder;
     }
-    let p = std::path::Path::new(t);
-    if p.is_dir() {
+    let metadata = crate::metadata::get(t);
+    if metadata.as_ref().is_some_and(|m| m.directory) {
         return Kind::Folder;
     }
     if l.ends_with(".exe") || l.ends_with(".lnk") || l.ends_with(".bat") || l.ends_with(".cmd") || l.ends_with(".url") || l.ends_with(".msc") {
         return Kind::App;
     }
-    if p.exists() {
+    if metadata.as_ref().is_some_and(|m| m.exists) {
         return Kind::File;
     }
     Kind::App
@@ -243,7 +242,6 @@ impl Dock {
             last: std::time::Instant::now(),
             need_draw: true,
             pill_rect: (0.0, 0.0, 0.0, 0.0),
-            lnk_cache: Default::default(),
             tip_text: String::new(),
             tip_size: (0, 0),
             tip_pos: (0, 0),
@@ -354,7 +352,7 @@ impl Dock {
             return (String::new(), format!("\\{}.exe", n), String::new());
         }
         if l.ends_with(".lnk") {
-            let r = self.lnk_cache.entry(l.clone()).or_insert_with(|| resolve_lnk_target(t).unwrap_or_default()).clone();
+            let r = crate::metadata::get(t).and_then(|m| m.link).unwrap_or_default();
             if !r.is_empty() {
                 return (r.to_lowercase(), String::new(), String::new());
             }
@@ -659,6 +657,7 @@ impl Dock {
     pub fn set_fullscreen(&mut self, fs: bool) {
         self.fullscreen = fs;
         if fs {
+            self.cancel_pointer();
             win::hide(self.hwnd);
             if let Some(g) = self.glass.as_mut() { g.hide(); }
             self.shown = false;
@@ -1109,7 +1108,18 @@ impl Dock {
     }
 
     // ---------- input ----------
+    fn cancel_pointer(&mut self) {
+        self.press = None;
+        self.drag = None;
+        self.inside = false;
+        self.hover = -1;
+        self.mouse_x = -1.0;
+        self.mouse_y = -1.0;
+        win::hide(self.tip);
+        unsafe { if GetCapture() == self.hwnd { let _ = ReleaseCapture(); } }
+    }
     fn on_move(&mut self, x: f32, y: f32) {
+        if self.disabled || self.fullscreen || !self.shown { return; }
         self.mouse_x = x;
 
         self.mouse_y = y;
@@ -1496,7 +1506,7 @@ pub fn recycle(path: &str) {
     }
 }
 
-fn resolve_lnk_target(path: &str) -> Option<String> {
+pub(crate) fn resolve_lnk_target(path: &str) -> Option<String> {
     use windows::Win32::System::Com::*;
     unsafe {
         let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
@@ -1646,6 +1656,8 @@ pub unsafe fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM, id: isize) -> LRESUL
             d.tick();
             LRESULT(0)
         }
+        WM_SHOWWINDOW if wp.0 == 0 => { d.cancel_pointer(); LRESULT(0) }
+        WM_CAPTURECHANGED | WM_CANCELMODE => { d.cancel_pointer(); LRESULT(0) }
         WM_MOUSEMOVE => {
             let (x, y) = win::lparam_xy(lp);
             d.on_move(x as f32, y as f32);
@@ -1715,6 +1727,7 @@ impl Dock {
     pub fn set_disabled(&mut self, d: bool) {
         self.disabled = d;
         if d {
+            self.cancel_pointer();
             win::hide(self.hwnd);
             if let Some(g) = self.glass.as_mut() {
                 g.hide();
