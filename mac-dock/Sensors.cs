@@ -5,8 +5,11 @@
 //  3. What Windows gives a normal user: CPU and memory load, system drive space, GPU load, GPU temperature and fan
 //     (the D3DKMT query Task Manager uses) and NVMe drive temperatures (IOCTL_STORAGE_QUERY_PROPERTY).
 // Nothing here needs administrator rights, a driver or the network. The CPU temperature exists only through 1 or 2:
-// without a driver Windows has no reading for it. Sampling runs on one worker thread every 2 s, and only while a
-// Sensors widget is on the desktop (DeskArt.Feed calls Ensure once a second); it stops 15 s after the last call.
+// without a driver Windows has no reading for it. Sampling runs on one low-priority worker thread, only while a
+// Sensors widget is on the desktop (DeskArt.Feed calls Ensure once a second; it stops 15 s after the last call), as
+// often as the most eager widget asks (2 s by default), and reads only what the widgets show: no GPU counters, WMI
+// query or drive scan for a reading nobody looks at. A widget set to the least work samples every 10 s or slower,
+// runs the costly sources at most once a minute and keeps no graph history.
 
 using System;
 using System.Collections.Generic;
@@ -68,37 +71,121 @@ namespace MacDock
         static readonly Dictionary<string, float[]> history = new Dictionary<string, float[]>();
         static readonly object gate = new object();
         static bool running;
-        static int wantedAt, gpuWantedAt = -100000;
+        static int wantedAt;
 
         public static int Count { get { return now.Count; } }
         public static string Source { get { return now.Source; } }
         public static bool External { get { return now.Source != "Windows"; } }
 
-        // Keeps the sampler going for 15 s. ids: the widget's chosen readings ("*" = all, for the large view).
-        public static void Ensure(string ids)
+        public const int DefaultInterval = 2000, LowInterval = 10000, LowCostly = 60000;
+
+        // One widget's request: its readings, how often, and whether it asks for the least work.
+        sealed class Want { public readonly HashSet<string> Ids = new HashSet<string>(); public bool All, Low; public int Interval, At; }
+        static readonly Dictionary<string, Want> wants = new Dictionary<string, Want>();
+
+        // What the sampler does this round: the union of what the widgets on the desktop want.
+        sealed class Plan
         {
-            wantedAt = Environment.TickCount;
-            // GPU load reads hundreds of performance counters: only while someone shows it
-            if (ids == "*" || ("," + ids + ",").Contains(",gpu,")) gpuWantedAt = wantedAt;
+            public readonly HashSet<string> Ids = new HashSet<string>();
+            public bool All, Low = true;
+            public int Interval = int.MaxValue;
+            public bool Wants(string id) { return All || Ids.Contains(id); }
+            public bool WantsAny(params string[] ids) { foreach (string id in ids) if (Wants(id)) return true; return false; }
+            // readings only HWiNFO / LibreHardwareMonitor give, or make better: without one of these, they are not read at all
+            public bool External
+            {
+                get
+                {
+                    if (All || WantsAny("cputemp", "systemp", "cpuavg", "ramtemp", "fanavg", "disktemp", "diskavg", "gputemp", "gpufan")) return true;
+                    foreach (string id in Ids) if (id.StartsWith("x:")) return true;
+                    return false;
+                }
+            }
+        }
+
+        public static void Ensure(string ids) { Ensure(ids, DefaultInterval, false); }
+
+        // Keeps the sampler going for 15 s. ids: the widget's chosen readings ("*" = all, for the large view);
+        // interval: how often it wants them; low: the least work (see Current).
+        public static void Ensure(string ids, int interval, bool low)
+        {
+            int t = Environment.TickCount;
+            string key = ids + "|" + interval + "|" + low;
+            lock (wants)
+            {
+                Want w;
+                if (!wants.TryGetValue(key, out w))
+                {
+                    w = new Want { All = ids == "*", Interval = Math.Max(1000, interval), Low = low };
+                    foreach (string id in ids.Split(',')) if (id.Length > 0 && id[0] != '@') w.Ids.Add(id);
+                    wants[key] = w;
+                }
+                w.At = t;
+            }
+            wantedAt = t;
             lock (gate)
             {
                 if (running) return;
                 running = true;
             }
-            new Thread(Loop) { IsBackground = true, Name = "MacDock sensors", Priority = ThreadPriority.BelowNormal }.Start();
+            new Thread(Loop) { IsBackground = true, Name = "MacDock sensors", Priority = ThreadPriority.Lowest }.Start();
+        }
+
+        // Requests older than 15 s are gone (their widget closed). Low counts only when every widget asks for it:
+        // then sampling is every 10 s or slower, the costly sources at most once a minute, and no history is kept.
+        static Plan Current()
+        {
+            var p = new Plan();
+            int t = Environment.TickCount;
+            lock (wants)
+            {
+                var gone = new List<string>();
+                foreach (KeyValuePair<string, Want> kv in wants)
+                {
+                    Want w = kv.Value;
+                    if (unchecked(t - w.At) > 15000) { gone.Add(kv.Key); continue; }
+                    p.All |= w.All;
+                    p.Ids.UnionWith(w.Ids);
+                    p.Interval = Math.Min(p.Interval, w.Interval);
+                    p.Low &= w.Low;
+                }
+                foreach (string k in gone) wants.Remove(k);
+            }
+            if (p.Interval == int.MaxValue) p.Interval = DefaultInterval;
+            if (p.Low) p.Interval = Math.Max(p.Interval, LowInterval);
+            return p;
         }
 
         static void Loop()
         {
             try
             {
+                int last = unchecked(Environment.TickCount - 1000000);
                 while (unchecked(Environment.TickCount - wantedAt) < 15000)
                 {
-                    try { Sample(); } catch (Exception e) { Program.Log(e); }
-                    Thread.Sleep(2000);
+                    Plan p = Current();
+                    if (unchecked(Environment.TickCount - last) >= p.Interval)
+                    {
+                        last = Environment.TickCount;
+                        try { Sample(p); } catch (Exception e) { Program.Log(e); }
+                    }
+                    // a short nap, so a shorter interval (the large view opening) or the end is seen soon
+                    Thread.Sleep(500);
                 }
             }
             finally { lock (gate) running = false; }
+        }
+
+        // When a costly source (GPU load counters, WMI, a drive scan) last ran, by name.
+        static readonly Dictionary<string, int> costlyAt = new Dictionary<string, int>();
+
+        static bool Due(Plan p, string source)
+        {
+            if (!p.Low) return true;
+            int at, t = Environment.TickCount;
+            if (costlyAt.TryGetValue(source, out at) && unchecked(t - at) < LowCostly) return false;
+            costlyAt[source] = t;
+            return true;
         }
 
         public static SensorValue Get(string id)
@@ -155,22 +242,31 @@ namespace MacDock
 
         // ---------- sampling ----------
 
-        static void Sample()
+        static List<SensorValue> lastWmi;
+        static string lastWmiSource;
+
+        static void Sample(Plan p)
         {
             var s = new Snapshot();
-            Builtin(s);
+            Builtin(s, p);
             List<SensorValue> ext = null;
             string source = null;
-            try { ext = HwInfoShared(); } catch (Exception e) { Program.Log("sensors hwinfo: " + e.Message); }
-            if (ext == null) ext = HwInfoGadget();
-            if (ext != null) source = "HWiNFO";
-            else
+            if (p.External)
             {
-                foreach (string ns in new[] { "LibreHardwareMonitor", "OpenHardwareMonitor" })
+                // HWiNFO's shared memory and gadget values are cheap reads; a WMI query is not
+                try { ext = HwInfoShared(); } catch (Exception e) { Program.Log("sensors hwinfo: " + e.Message); }
+                if (ext == null) ext = HwInfoGadget();
+                if (ext != null) source = "HWiNFO";
+                else if (Due(p, "wmi"))
                 {
-                    ext = Wmi(ns);
-                    if (ext != null) { source = ns; break; }
+                    foreach (string ns in new[] { "LibreHardwareMonitor", "OpenHardwareMonitor" })
+                    {
+                        ext = Wmi(ns);
+                        if (ext != null) { source = ns; break; }
+                    }
+                    lastWmi = ext; lastWmiSource = source;
                 }
+                else { ext = lastWmi; source = lastWmiSource; }
             }
             if (ext != null)
             {
@@ -179,7 +275,7 @@ namespace MacDock
                 s.Source = source;
                 Map(s, ext);
             }
-            lock (history)
+            if (!p.Low) lock (history) // the graph's points: not kept when the least work is asked for
             {
                 foreach (SensorValue v in s.Values.Values) Push(v.Id, v.Value);
                 foreach (SensorValue v in s.Extra) Push(v.Id, v.Value);
@@ -215,7 +311,10 @@ namespace MacDock
         [DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx(ref MemStat m);
         static long lastIdle, lastBusy;
 
-        static void Builtin(Snapshot s)
+        static int lastGpu = -1;
+
+        // CPU and memory are two cheap calls and always read; the rest only when a widget shows it.
+        static void Builtin(Snapshot s, Plan p)
         {
             long idle, kernel, user;
             if (GetSystemTimes(out idle, out kernel, out user))
@@ -230,19 +329,21 @@ namespace MacDock
                 Put(s, "ram", m.Load);
                 Put(s, "ramgb", (m.TotPhys - m.AvailPhys) / 1073741824.0);
             }
-            try
+            if (p.Wants("disk"))
+                try
+                {
+                    var d = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory));
+                    if (d.IsReady && d.TotalSize > 0) Put(s, "disk", 100.0 * (d.TotalSize - d.TotalFreeSpace) / d.TotalSize);
+                }
+                catch { }
+            // GPU load reads hundreds of performance counters: only while someone shows it
+            if (p.Wants("gpu"))
             {
-                var d = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory));
-                if (d.IsReady && d.TotalSize > 0) Put(s, "disk", 100.0 * (d.TotalSize - d.TotalFreeSpace) / d.TotalSize);
+                if (lastGpu < 0 || Due(p, "gpuload")) lastGpu = GpuLoad.Read(); // the counters need two reads before the first value
+                if (lastGpu >= 0) Put(s, "gpu", lastGpu);
             }
-            catch { }
-            if (unchecked(Environment.TickCount - gpuWantedAt) < 15000)
-            {
-                int load = GpuLoad.Read();
-                if (load >= 0) Put(s, "gpu", load);
-            }
-            GpuPerf(s);
-            DriveTemps(s);
+            if (p.WantsAny("gputemp", "gpufan")) GpuPerf(s);
+            if (p.WantsAny("disktemp", "diskavg")) DriveTemps(s);
         }
 
         // GPU temperature, fan and power: KMTQAITYPE_ADAPTERPERFDATA, as Task Manager reads them (WDDM 2.4+).

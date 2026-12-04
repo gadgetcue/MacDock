@@ -68,31 +68,70 @@ namespace MacDock
             return ink;
         }
 
-        static List<string> SensorColorTokens(DeskItem i)
+        // The widget's options: every "@" token but the glass background ("@c0=FF0000", "@every=5", "@rings=4", "@low").
+        static List<string> SensorTokens(DeskItem i)
         {
             var list = new List<string>();
             if (!string.IsNullOrEmpty(i.Data))
-                foreach (string token in i.Data.Split(',')) if (token.StartsWith("@c")) list.Add(token);
+                foreach (string token in i.Data.Split(',')) if (token.StartsWith("@") && token != "@glass") list.Add(token);
             return list;
         }
 
-        // slot: "0".."5" for a line, "b" for the badge; the next colour of the palette, or none to go back to the skin's.
-        static void StepSensorColor(DeskItem i, string slot, Color now)
+        // "@name=value" gives value, a bare "@name" gives "", none gives null.
+        static string SensorOption(DeskItem i, string name)
         {
-            List<string> tokens = SensorColorTokens(i);
-            tokens.RemoveAll(t => t.StartsWith("@c" + slot + "="));
-            int at = Array.FindIndex(SensorPalette, c => c.ToArgb() == now.ToArgb());
-            Color next = SensorPalette[(at + 1) % SensorPalette.Length];
-            tokens.Add("@c" + slot + "=" + (next.ToArgb() & 0xFFFFFF).ToString("X6"));
+            foreach (string token in SensorTokens(i))
+            {
+                if (token == "@" + name) return "";
+                if (token.StartsWith("@" + name + "=")) return token.Substring(name.Length + 2);
+            }
+            return null;
+        }
+
+        // value null removes the option, "" sets a bare flag.
+        static void SetSensorOption(DeskItem i, string name, string value)
+        {
+            List<string> tokens = SensorTokens(i);
+            tokens.RemoveAll(t => t == "@" + name || t.StartsWith("@" + name + "="));
+            if (value != null) tokens.Add(value.Length == 0 ? "@" + name : "@" + name + "=" + value);
             SaveSensors(i, SensorChoice(i), SensorGlass(i), tokens);
         }
 
-        static void SaveSensors(DeskItem i, List<string> ids, bool glass) { SaveSensors(i, ids, glass, SensorColorTokens(i)); }
+        static int SensorNumber(DeskItem i, string name, int otherwise, int min, int max)
+        {
+            int n;
+            return int.TryParse(SensorOption(i, name), out n) && n >= min && n <= max ? n : otherwise;
+        }
 
-        static void SaveSensors(DeskItem i, List<string> ids, bool glass, List<string> colors)
+        // How often the widget reads its sensors, in seconds; the choices in the large view.
+        static readonly int[] SensorIntervals = { 1, 2, 5, 10, 30, 60 };
+        static int SensorInterval(DeskItem i) { return SensorNumber(i, "every", Sensors.DefaultInterval / 1000, 1, 3600); }
+        static bool SensorLow(DeskItem i) { return SensorOption(i, "low") != null; }
+        static int SensorRingCount(DeskItem i) { return SensorNumber(i, "rings", 3, 1, 5); }
+
+        // slot: "0".."5" for a line, "b" for the badge: the next colour of the palette.
+        static void StepSensorColor(DeskItem i, string slot, Color now)
+        {
+            int at = Array.FindIndex(SensorPalette, c => c.ToArgb() == now.ToArgb());
+            Color next = SensorPalette[(at + 1) % SensorPalette.Length];
+            SetSensorOption(i, "c" + slot, (next.ToArgb() & 0xFFFFFF).ToString("X6"));
+        }
+
+        static void ResetSensorColors(DeskItem i)
+        {
+            List<string> tokens = SensorTokens(i);
+            tokens.RemoveAll(t => t.Length == 10 && t.StartsWith("@c") && t[3] == '=');
+            SaveSensors(i, SensorChoice(i), SensorGlass(i), tokens);
+        }
+
+        static bool HasSensorColors(DeskItem i) { return SensorTokens(i).Exists(t => t.Length == 10 && t.StartsWith("@c") && t[3] == '='); }
+
+        static void SaveSensors(DeskItem i, List<string> ids, bool glass) { SaveSensors(i, ids, glass, SensorTokens(i)); }
+
+        static void SaveSensors(DeskItem i, List<string> ids, bool glass, List<string> tokens)
         {
             if (glass) ids.Add("@glass");
-            ids.AddRange(colors);
+            ids.AddRange(tokens);
             i.Data = string.Join(",", ids.ToArray());
             DeskWidgets.Save();
         }
@@ -104,9 +143,15 @@ namespace MacDock
             SaveSensors(i, list, SensorGlass(i));
         }
 
+        // Asks the sampler for this widget's readings, at its pace and cost.
+        static void SensorEnsure(DeskItem i)
+        {
+            Sensors.Ensure(string.Join(",", SensorChoice(i).ToArray()), SensorInterval(i) * 1000, SensorLow(i));
+        }
+
         static string SensorSignature(DeskItem i)
         {
-            Sensors.Ensure(string.IsNullOrEmpty(i.Data) ? Sensors.Defaults : i.Data);
+            SensorEnsure(i);
             return "sensors" + Sensors.Count + "|" + i.Data;
         }
 
@@ -151,43 +196,59 @@ namespace MacDock
             List<SensorLine> lines = SensorLines(SensorChoice(i), out badge);
             Color badgeInk;
             Color[] ink = SensorColors(i, out badgeInk);
+            int rings = SensorRingCount(i);
             bool hint = !Sensors.External && (lines.Exists(x => x.Missing) || badge != null && badge.Missing);
             if (size == 0)
             {
                 const float K = 164f / 150; // the skin's 150-unit tile
-                SensorRings(g, 45 * K, 45 * K, K, lines, ink);
+                SensorRings(g, 45 * K, 45 * K, K, lines, ink, rings);
                 if (badge != null) T(g, badge.Text, 16, true, badgeInk, 100 * K, 10 * K, 164 - 100 * K - 4, 20 * K);
                 SensorText(g, lines, 15 * K, 80 * K, 164 - 15 * K - 8, 19 * K, 3, 16, ink);
                 return;
             }
             if (size == 1)
             {
-                SensorRings(g, 82, 82, 2f, lines, ink);
+                SensorRings(g, 82, 82, 2f, lines, ink, rings);
                 float y = 18;
                 if (badge != null) { T(g, badge.Text, 17, true, badgeInk, 170, y, 160, 24); y += 28; }
-                SensorText(g, lines, 170, y, 160, 24, (int)((150 - y) / 24), 16, ink);
+                // five lines fit when they are a little tighter
+                float step = lines.Count > (int)((150 - y) / 24) ? 20 : 24;
+                SensorText(g, lines, 170, y, 160, step, (int)((150 - y) / step), step < 24 ? 15 : 16, ink);
                 return;
             }
-            SensorRings(g, 100, 100, 2.6f, lines, ink);
+            SensorRings(g, 100, 100, 2.6f, lines, ink, rings);
             if (badge != null)
             {
                 T(g, badge.Text, 34, true, badgeInk, 196, 46, 136, 44);
                 T(g, Sensors.Label("systemp", false), 12, true, Dim, 196, 90, 136, 18);
             }
-            SensorText(g, lines, 20, 194, 304, 26, 4, 18, ink);
+            int shown = Math.Max(4, rings);
+            SensorText(g, lines, 20, 194, 304, 26, shown, 18, ink);
             if (hint) { T(g, "For CPU temperature, run HWiNFO or LibreHardwareMonitor", 10.5f, false, Dim, 16, 302, 312, 30, StringAlignment.Center); return; }
-            float top = 194 + Math.Min(4, lines.Count) * 26 + 12; // the graph takes what the lines leave
-            if (330 - top >= 24) SensorGraph(g, new RectangleF(20, top, 304, 330 - top), lines, ink);
+            float top = 194 + Math.Min(shown, lines.Count) * 26 + 12; // the graph takes what the lines leave
+            if (330 - top >= 24 && !SensorLow(i)) SensorGraph(g, new RectangleF(20, top, 304, 330 - top), lines, ink);
         }
 
-        // Track and value arc of each ring, outer to inner, for the first three lines that are percentages.
-        static void SensorRings(Graphics g, float cx, float cy, float scale, List<SensorLine> lines, Color[] ink)
+        // Inner and outer radius of each ring, outer to inner: the skin's three, or four or five sharing the same disc.
+        static float[][] SensorRadii(int count)
         {
+            if (count <= 3) return SensorRingRadii;
+            const float Outer = 31.5f, Inner = 4.5f, Gap = 1.5f;
+            float width = (Outer - Inner - Gap * (count - 1)) / count;
+            var radii = new float[count][];
+            for (int k = 0; k < count; k++) { float o = Outer - k * (width + Gap); radii[k] = new[] { o - width, o }; }
+            return radii;
+        }
+
+        // Track and value arc of each ring, outer to inner, for the first lines (up to count) that are percentages.
+        static void SensorRings(Graphics g, float cx, float cy, float scale, List<SensorLine> lines, Color[] ink, int count)
+        {
+            float[][] radii = SensorRadii(count);
             int ring = 0;
-            for (int k = 0; k < lines.Count && ring < SensorRingRadii.Length; k++)
+            for (int k = 0; k < lines.Count && ring < Math.Min(count, radii.Length); k++)
             {
                 if (lines[k].Percent < 0) continue;
-                float inner = SensorRingRadii[ring][0] * scale, outer = SensorRingRadii[ring][1] * scale, mid = (inner + outer) / 2;
+                float inner = radii[ring][0] * scale, outer = radii[ring][1] * scale, mid = (inner + outer) / 2;
                 var box = new RectangleF(cx - mid, cy - mid, mid * 2, mid * 2);
                 Color c = ink[Math.Min(k, ink.Length - 1)];
                 using (var track = new Pen(Color.FromArgb(50, c), outer - inner)) g.DrawEllipse(track, box);
@@ -207,7 +268,7 @@ namespace MacDock
         // The last two minutes of the ringed loads, in their colours.
         static void SensorGraph(Graphics g, RectangleF r, List<SensorLine> lines, Color[] ink)
         {
-            for (int k = 0; k < lines.Count && k < 3; k++)
+            for (int k = 0; k < lines.Count && k < 5; k++)
             {
                 if (lines[k].Ring == null) continue;
                 float[] h = Sensors.History(lines[k].Ring);
@@ -220,7 +281,10 @@ namespace MacDock
             }
         }
 
-        // Large view: the medium widget, the background choice, then every reading as a button that shows or hides it.
+        static readonly Dictionary<string, int> sensorPages = new Dictionary<string, int>(); // page of the readings list, by widget
+
+        // Large view: the medium widget, its options (background, rings, colours, refresh, resources), then every
+        // reading as a button that shows or hides it, a page at a time.
         static void SensorView(Graphics g, DeskItem i, List<KeyValuePair<RectangleF, Action>> hits)
         {
             Sensors.Ensure("*");
@@ -232,48 +296,84 @@ namespace MacDock
             using (GraphicsPath p = Layered.RoundedRect(tile, Radius)) using (var b = new SolidBrush(Color.FromArgb(40, 255, 255, 255))) g.FillPath(b, p);
             SensorTile(g, i, tile, 1);
             g.Restore(state);
-            T(g, "Background", 12, true, Dim, 28, 226, 120, 28);
-            Segment(g, hits, new RectangleF(150, 226, 160, 28), "Black, like BigSur", !glass, () => SaveSensors(i, SensorChoice(i), false), 11);
-            Segment(g, hits, new RectangleF(318, 226, 120, 28), "Glass", glass, () => SaveSensors(i, SensorChoice(i), true), 11);
+
+            const float Left = 130, Px = 11;
+            T(g, "Background", 12, true, Dim, 28, 226, 100, 28);
+            Segment(g, hits, new RectangleF(Left, 226, 66, 28), "Black", !glass, () => SaveSensors(i, SensorChoice(i), false), Px);
+            Segment(g, hits, new RectangleF(Left + 72, 226, 66, 28), "Glass", glass, () => SaveSensors(i, SensorChoice(i), true), Px);
+            T(g, "Rings", 12, true, Dim, 290, 226, 50, 28);
+            int rings = SensorRingCount(i);
+            for (int n = 1; n <= 5; n++)
+            {
+                string value = n.ToString();
+                Segment(g, hits, new RectangleF(340 + (n - 1) * 34, 226, 30, 28), value, n == rings, () => SetSensorOption(i, "rings", value == "3" ? null : value), Px);
+            }
+
             // one chip per line on the widget, then the badge: a click steps through the palette
-            T(g, "Colours", 12, true, Dim, 28, 262, 120, 28);
+            T(g, "Colours", 12, true, Dim, 28, 260, 100, 28);
             SensorLine badge;
             List<SensorLine> lines = SensorLines(chosen, out badge);
             Color badgeInk;
             Color[] ink = SensorColors(i, out badgeInk);
-            float chipX = 150;
+            float chipX = Left;
             for (int k = 0; k < Math.Min(lines.Count, ink.Length); k++)
             {
                 string slot = k.ToString();
                 Color c = ink[k];
-                SensorChip(g, hits, new RectangleF(chipX, 264, 24, 24), c, () => StepSensorColor(i, slot, c));
+                SensorChip(g, hits, new RectangleF(chipX, 262, 24, 24), c, () => StepSensorColor(i, slot, c));
                 chipX += 32;
             }
             if (badge != null)
             {
                 Color c = badgeInk;
                 chipX += 8;
-                SensorChip(g, hits, new RectangleF(chipX, 264, 24, 24), c, () => StepSensorColor(i, "b", c));
+                SensorChip(g, hits, new RectangleF(chipX, 262, 24, 24), c, () => StepSensorColor(i, "b", c));
                 chipX += 32;
             }
-            if (SensorColorTokens(i).Count > 0)
-                Segment(g, hits, new RectangleF(Math.Max(chipX + 8, 380), 262, 112, 28), "Reset colours", false,
-                    () => SaveSensors(i, SensorChoice(i), SensorGlass(i), new List<string>()), 11);
-            T(g, "Click a reading to show or hide it on the widget.", 12, true, Dim, 28, 298, 464, 18);
+            if (HasSensorColors(i))
+                Segment(g, hits, new RectangleF(Math.Max(chipX + 8, 392), 260, 110, 28), "Reset colours", false, () => ResetSensorColors(i), Px);
+
+            T(g, "Refresh", 12, true, Dim, 28, 294, 100, 28);
+            int every = SensorInterval(i);
+            for (int k = 0; k < SensorIntervals.Length; k++)
+            {
+                int seconds = SensorIntervals[k];
+                Segment(g, hits, new RectangleF(Left + k * 62, 294, 56, 28), seconds + " s", seconds == every,
+                    () => SetSensorOption(i, "every", seconds * 1000 == Sensors.DefaultInterval ? null : seconds.ToString()), Px);
+            }
+
+            T(g, "Resources", 12, true, Dim, 28, 328, 100, 28);
+            bool low = SensorLow(i);
+            Segment(g, hits, new RectangleF(Left, 328, 104, 28), "Standard", !low, () => SetSensorOption(i, "low", null), Px);
+            Segment(g, hits, new RectangleF(Left + 110, 328, 104, 28), "Minimum", low, () => SetSensorOption(i, "low", ""), Px);
+            T(g, low ? "Every 10 s+, no graph" : "Only what is shown",
+                9.5f, false, Dim, Left + 222, 326, 520 - Left - 222 - 18, 32);
+
+            T(g, "Click a reading to show or hide it on the widget.", 12, true, Dim, 28, 364, 464, 18);
             List<SensorValue> all = Sensors.Available();
             foreach (string id in chosen) if (!all.Exists(v => v.Id == id)) all.Insert(0, new SensorValue { Id = id, Label = Sensors.Label(id, false), Value = double.NaN });
-            const int Columns = 2, Visible = 10;
-            for (int k = 0; k < Math.Min(Visible, all.Count); k++)
+            const int Columns = 2, PerPage = 8;
+            int pages = Math.Max(1, (all.Count + PerPage - 1) / PerPage), page;
+            if (!sensorPages.TryGetValue(i.Id ?? "", out page) || page >= pages) page = 0;
+            for (int k = page * PerPage; k < Math.Min((page + 1) * PerPage, all.Count); k++)
             {
                 SensorValue v = all[k];
                 string id = v.Id;
-                var cell = new RectangleF(24 + (k % Columns) * 238, 320 + (k / Columns) * 34, 232, 29);
-                Segment(g, hits, cell, v.Label + "   " + Sensors.Format(double.IsNaN(v.Value) ? null : v), chosen.Contains(id), () => ToggleSensor(i, id), 11);
+                int n = k - page * PerPage;
+                var cell = new RectangleF(24 + (n % Columns) * 238, 386 + (n / Columns) * 34, 232, 29);
+                Segment(g, hits, cell, v.Label + "   " + Sensors.Format(double.IsNaN(v.Value) ? null : v), chosen.Contains(id), () => ToggleSensor(i, id), Px);
             }
             string source = Sensors.External
-                ? "Source: " + Sensors.Source + " and Windows." + (all.Count > Visible ? " Showing " + Visible + " of " + all.Count + " readings." : "")
+                ? "Source: " + Sensors.Source + " and Windows." + (pages > 1 ? " Page " + (page + 1) + " of " + pages + ", " + all.Count + " readings." : "")
                 : "Source: Windows. For CPU and motherboard temperatures, run HWiNFO (with Shared Memory Support) or LibreHardwareMonitor.";
-            T(g, source, 11, false, Dim, 28, 496, 464, 44);
+            if (pages > 1)
+            {
+                string key = i.Id ?? "";
+                int at = page;
+                Segment(g, hits, new RectangleF(406, 522, 40, 26), "‹", false, () => sensorPages[key] = (at + pages - 1) % pages, 13);
+                Segment(g, hits, new RectangleF(452, 522, 40, 26), "›", false, () => sensorPages[key] = (at + 1) % pages, 13);
+            }
+            T(g, source, 10.5f, false, Dim, 28, 520, pages > 1 ? 370 : 464, 36);
         }
 
         static void SensorChip(Graphics g, List<KeyValuePair<RectangleF, Action>> hits, RectangleF r, Color c, Action click)

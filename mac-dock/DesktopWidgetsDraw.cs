@@ -88,7 +88,7 @@ namespace MacDock
                 else if (t == "agenda") CalendarFeed.Ensure();
                 else if (t == "system") system = true;
                 else if (t == "battery") battery = true;
-                else if (t == "sensors") Sensors.Ensure(string.IsNullOrEmpty(w.Item.Face().Data) ? Sensors.Defaults : w.Item.Face().Data);
+                else if (t == "sensors") SensorEnsure(w.Item.Face());
             }
             foreach (DeskWindow w in windows) FeedMore(w.Item.Face().Type, second);
             if (system && second % 2 == 0) { SystemInfo.UpdateFast(); SystemInfo.UpdateExtra(SystemInfo.DiskPct == 0 || second % 60 == 0, true, false); }
