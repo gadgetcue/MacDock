@@ -33,6 +33,7 @@ namespace MacDock
             new[] { "battery", "Battery", "This PC and its Bluetooth devices." },
             new[] { "music", "Music", "What is playing, with controls." },
             new[] { "system", "System", "Processor, memory and network." },
+            new[] { "sensors", "Sensors", "Temperatures, load and a graph; choose what it shows." },
             new[] { "worldclock", "World Clock", "The time in your cities." },
             new[] { "calculator", "Calculator", "Click the keys; open it to type." },
             new[] { "screentime", "Screen Time", "How long apps were in front, counted on this PC." },
@@ -87,6 +88,7 @@ namespace MacDock
                 else if (t == "agenda") CalendarFeed.Ensure();
                 else if (t == "system") system = true;
                 else if (t == "battery") battery = true;
+                else if (t == "sensors") Sensors.Ensure(string.IsNullOrEmpty(w.Item.Face().Data) ? Sensors.Defaults : w.Item.Face().Data);
             }
             foreach (DeskWindow w in windows) FeedMore(w.Item.Face().Type, second);
             if (system && second % 2 == 0) { SystemInfo.UpdateFast(); SystemInfo.UpdateExtra(SystemInfo.DiskPct == 0 || second % 60 == 0, true, false); }
@@ -118,6 +120,7 @@ namespace MacDock
                     foreach (DeviceBattery v in BatteryWatch.Devices) s.Append(v.Name).Append(v.Percent);
                     return s.ToString();
                 case "music": MediaInfo m = MacDock.Feed.Media; return m == null ? "" : m.Title + m.Artist + m.Playing + (m.Art == null ? 0 : m.Art.GetHashCode());
+                case "sensors": return SensorSignature(i);
                 case "system": return "" + SystemInfo.Cpu + " " + SystemInfo.Ram + " " + SystemInfo.NetDownBps + " " + SystemInfo.NetUpBps + " " + SystemInfo.DiskPct;
                 case "agenda": var a = new System.Text.StringBuilder(minute); foreach (CalEvent e in Coming()) a.Append(e.Title).Append(e.Start.Ticks); return a.ToString();
                 default: return SignatureMore(i, minute);
@@ -151,6 +154,7 @@ namespace MacDock
                 case "battery": Battery(g, r, size); break;
                 case "music": Music(g, r, size, hits); break;
                 case "system": SystemStats(g, r, size); break;
+                case "sensors": SensorTile(g, item, r, size); break;
                 default: DrawMore(g, item, r, hits); break;
             }
         }

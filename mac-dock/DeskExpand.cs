@@ -337,6 +337,7 @@ namespace MacDock
                 case "battery": BatteryView(g); break;
                 case "music": MusicView(g, hits); break;
                 case "system": SystemView(g); break;
+                case "sensors": SensorView(g, i, hits); break;
                 case "worldclock": WorldView(g, i, hits); break;
                 case "calculator": CalcView(g, i, hits); break;
                 case "screentime": ScreenView(g, i, hits); break;
