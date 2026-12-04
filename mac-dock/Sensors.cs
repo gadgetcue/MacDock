@@ -40,11 +40,16 @@ namespace MacDock
             new[] { "ram", "Memory", "RAM", "%" },
             new[] { "ramgb", "Memory used", "RAM used", "GB" },
             new[] { "disk", "Disk", "Disk", "%" },
-            new[] { "disktemp", "Disk temperature", "Disk temp", "°C" },
+            new[] { "disktemp", "Disk temperature (warmest)", "Disk temp", "°C" },
             new[] { "systemp", "System temperature", "System", "°C" },
             new[] { "gpu", "GPU", "GPU", "%" },
             new[] { "gputemp", "GPU temperature", "GPU temp", "°C" },
             new[] { "gpufan", "GPU fan", "GPU fan", "rpm" },
+            // averages over every sensor of a kind
+            new[] { "diskavg", "Disk temperature (average)", "Disks avg", "°C" },
+            new[] { "cpuavg", "CPU cores (average)", "Cores avg", "°C" },
+            new[] { "ramtemp", "Memory temperature (average)", "RAM temp", "°C" },
+            new[] { "fanavg", "Fans (average)", "Fans avg", "rpm" },
         };
 
         // The rows of a new widget: the same as the BigSur "System" Rainmeter skin.
@@ -54,6 +59,7 @@ namespace MacDock
         {
             public readonly Dictionary<string, SensorValue> Values = new Dictionary<string, SensorValue>();
             public List<SensorValue> Extra = new List<SensorValue>(); // every reading of HWiNFO / LibreHardwareMonitor
+            public readonly List<KeyValuePair<string, double>> Drives = new List<KeyValuePair<string, double>>(); // model, °C, from Windows
             public string Source = "Windows";
             public int Count;
         }
@@ -303,23 +309,38 @@ namespace MacDock
             bool rescan = drives == null || unchecked(Environment.TickCount - drivesAt) > 60000;
             if (rescan) { drivesAt = Environment.TickCount; }
             var found = rescan ? new List<int>() : null;
-            double warmest = 0;
             for (int i = 0; i < 16; i++)
             {
                 if (!rescan && !drives.Contains(i)) continue;
-                double t = DriveTemp(i);
-                if (t > 0 && t < 120) { warmest = Math.Max(warmest, t); if (found != null) found.Add(i); }
+                string model;
+                double t = DriveTemp(i, out model);
+                if (t > 0 && t < 120) { s.Drives.Add(new KeyValuePair<string, double>(model, t)); if (found != null) found.Add(i); }
             }
             if (found != null) drives = found;
-            if (warmest > 0) Put(s, "disktemp", warmest);
+            PutDrives(s, s.Drives);
         }
 
-        static double DriveTemp(int index)
+        // The warmest drive and the average over the drives.
+        static void PutDrives(Snapshot s, List<KeyValuePair<string, double>> list)
         {
+            if (list.Count == 0) return;
+            double warmest = 0, sum = 0;
+            foreach (KeyValuePair<string, double> d in list) { warmest = Math.Max(warmest, d.Value); sum += d.Value; }
+            Put(s, "disktemp", warmest);
+            Put(s, "diskavg", sum / list.Count);
+        }
+
+        static readonly Dictionary<int, string> driveModels = new Dictionary<int, string>();
+
+        // The drive's temperature and model ("Samsung SSD 980 PRO 1TB"), to tell it from the same drive in HWiNFO.
+        static double DriveTemp(int index, out string model)
+        {
+            model = "";
             // no read or write access is asked for: property queries work without administrator rights
             using (SafeFileHandle h = CreateFile(@"\\.\PhysicalDrive" + index, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero))
             {
                 if (h.IsInvalid) return 0;
+                if (!driveModels.TryGetValue(index, out model)) driveModels[index] = model = DriveModel(h);
                 byte[] query = new byte[12];
                 BitConverter.GetBytes(52).CopyTo(query, 0); // StorageDeviceTemperatureProperty, PropertyStandardQuery
                 byte[] result = new byte[512];
@@ -329,6 +350,19 @@ namespace MacDock
                 if (BitConverter.ToUInt16(result, 12) == 0) return 0;
                 return BitConverter.ToInt16(result, 26);
             }
+        }
+
+        static string DriveModel(SafeFileHandle h)
+        {
+            byte[] query = new byte[12]; // StorageDeviceProperty (0), PropertyStandardQuery
+            byte[] result = new byte[1024];
+            int got;
+            if (!DeviceIoControl(h, 0x2D1400, query, query.Length, result, result.Length, out got, IntPtr.Zero) || got < 16) return "";
+            // STORAGE_DEVICE_DESCRIPTOR: ProductIdOffset at 12, a zero-ended ANSI string
+            int at = BitConverter.ToInt32(result, 12), end = at;
+            if (at <= 0 || at >= got) return "";
+            while (end < got && result[end] != 0) end++;
+            return System.Text.Encoding.ASCII.GetString(result, at, end - at).Trim();
         }
 
         // ---------- HWiNFO ----------
@@ -510,17 +544,53 @@ namespace MacDock
             if (board == null) // the first temperature of the motherboard's sensor chip that isn't the CPU's
                 board = ext.Find(v => v.Kind == 1 && v.Value > 0 && BoardGroup(v.Group.ToUpperInvariant()) && !v.Label.ToUpperInvariant().Contains("CPU"));
             if (board != null) Put(s, "systemp", board.Value);
-            double drive = 0, gpu = 0, fan = -1;
+            double gpu = 0, fan = -1;
+            var drives = new Dictionary<string, double>(); // drive (its sensor group) -> its warmest reading
+            var cores = new List<double>();
+            var dimms = new List<double>();
+            var fans = new List<double>();
             foreach (SensorValue v in ext)
             {
                 string label = v.Label.ToUpperInvariant(), group = v.Group.ToUpperInvariant();
-                if (v.Kind == 1 && v.Value > 0 && v.Value < 120 && (label.StartsWith("DRIVE TEMPERATURE") || DriveGroup(group))) drive = Math.Max(drive, v.Value);
-                if (v.Kind == 1 && gpu == 0 && v.Value > 0 && GpuGroup(group) && !label.Contains("MEMORY") && !label.Contains("MEMORIA") && !label.Contains("HOT")) gpu = v.Value;
+                bool temp = v.Kind == 1 && v.Value > 0 && v.Value < 120;
+                if (temp && (label.StartsWith("DRIVE TEMPERATURE") || DriveGroup(group)))
+                {
+                    double was;
+                    drives[group] = drives.TryGetValue(group, out was) ? Math.Max(was, v.Value) : v.Value;
+                }
+                if (temp && gpu == 0 && GpuGroup(group) && !label.Contains("MEMORY") && !label.Contains("MEMORIA") && !label.Contains("HOT")) gpu = v.Value;
+                if (temp && CpuGroup(group) && CoreTemp(label)) cores.Add(v.Value);
+                if (temp && (label.Contains("DIMM") || group.Contains("DIMM") || group.Contains("/MEMORY"))) dimms.Add(v.Value);
                 if (v.Kind == 2 && fan < 0 && GpuGroup(group)) fan = v.Value;
+                if (v.Kind == 2 && v.Value > 0 && !GpuGroup(group)) fans.Add(v.Value);
             }
-            if (drive > 0) Put(s, "disktemp", Math.Max(drive, s.Values.ContainsKey("disktemp") ? s.Values["disktemp"].Value : 0));
+            // drives seen only by Windows (often NVMe, missing from HWiNFO's gadget values) join the ones the tool sees
+            var all = new List<KeyValuePair<string, double>>();
+            foreach (KeyValuePair<string, double> d in drives) all.Add(d);
+            foreach (KeyValuePair<string, double> d in s.Drives)
+            {
+                string model = d.Key.ToUpperInvariant();
+                bool seen = false;
+                foreach (string group in drives.Keys) if (model.Length > 3 && group.Contains(model)) seen = true;
+                if (!seen) all.Add(d);
+            }
+            PutDrives(s, all);
             if (gpu > 0) Put(s, "gputemp", gpu);
             if (fan >= 0) Put(s, "gpufan", fan);
+            if (cores.Count > 0) Put(s, "cpuavg", Average(cores));
+            if (dimms.Count > 0) Put(s, "ramtemp", Average(dimms));
+            if (fans.Count > 0) Put(s, "fanavg", Average(fans));
+        }
+
+        static double Average(List<double> list) { double sum = 0; foreach (double d in list) sum += d; return sum / list.Count; }
+
+        // "Core #0", "P-core 3", "Core 2 (CCD1)": one core's temperature, not a summary or a distance to TjMax.
+        static bool CoreTemp(string label)
+        {
+            if (!label.Contains("CORE")) return false;
+            foreach (string not in new[] { "MAX", "AVERAGE", "MEDIA", "TJMAX", "DISTAN", "PACKAGE", "TCTL", "TDIE", "MIN" })
+                if (label.Contains(not)) return false;
+            return true;
         }
 
         static bool CpuPackage(SensorValue v)
