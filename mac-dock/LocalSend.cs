@@ -70,19 +70,37 @@ namespace MacDock
         }
 
         // ---------- certificate ----------
+        // The private key is stored encrypted for this Windows user (DPAPI) in "<path>.dpapi". A plain .pfx left by an older
+        // version is moved over once, so the fingerprint other devices know stays the same.
         static X509Certificate2 LoadCert(string path)
         {
             const X509KeyStorageFlags fl = X509KeyStorageFlags.Exportable | X509KeyStorageFlags.PersistKeySet;
-            try { if (File.Exists(path)) return new X509Certificate2(path, "", fl); } catch { }
+            string sealedPath = path + ".dpapi";
+            try { if (File.Exists(sealedPath)) return new X509Certificate2(Unseal(File.ReadAllBytes(sealedPath)), "", fl); } catch (Exception ex) { Program.Log("localsend key: " + ex.Message); }
+            try
+            {
+                if (File.Exists(path))
+                {
+                    byte[] old = File.ReadAllBytes(path);
+                    var c = new X509Certificate2(old, "", fl);
+                    try { File.WriteAllBytes(sealedPath, Seal(old)); File.Delete(path); } catch (Exception ex) { Program.Log("localsend key move: " + ex.Message); }
+                    return c;
+                }
+            }
+            catch { }
             using (RSA rsa = RSA.Create(2048))
             {
                 var req = new CertificateRequest("CN=LocalSend User, O=LocalSend, C=US", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
                 X509Certificate2 self = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(10));
                 byte[] pfx = self.Export(X509ContentType.Pfx, "");
-                try { Directory.CreateDirectory(Path.GetDirectoryName(path)); File.WriteAllBytes(path, pfx); } catch { }
+                try { Directory.CreateDirectory(Path.GetDirectoryName(path)); File.WriteAllBytes(sealedPath, Seal(pfx)); } catch { }
                 return new X509Certificate2(pfx, "", fl);
             }
         }
+
+        static readonly byte[] KeyEntropy = Encoding.ASCII.GetBytes("MacDock LocalSend key");
+        internal static byte[] Seal(byte[] b) { return ProtectedData.Protect(b, KeyEntropy, DataProtectionScope.CurrentUser); }
+        internal static byte[] Unseal(byte[] b) { return ProtectedData.Unprotect(b, KeyEntropy, DataProtectionScope.CurrentUser); }
 
         static string Hex(byte[] b) { return BitConverter.ToString(b).Replace("-", "").ToLowerInvariant(); }
 

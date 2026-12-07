@@ -174,7 +174,10 @@ namespace MacDock
         // Pictures left by an earlier run are deleted at startup and at exit.
         static void ClipSweep()
         {
-            try { if (Directory.Exists(ClipDir)) foreach (string f in Directory.GetFiles(ClipDir, "hist-*.png")) File.Delete(f); } catch { }
+            // Both the history pictures and the "Clipboard <time>.png" files made for drag-out: by startup or exit every drop
+            // target has long finished reading them, and copied pictures shouldn't pile up on disk.
+            foreach (string pattern in new[] { "hist-*.png", "Clipboard *.png" })
+                try { if (Directory.Exists(ClipDir)) foreach (string f in Directory.GetFiles(ClipDir, pattern)) try { File.Delete(f); } catch { } } catch { }
         }
 
         // Writes the full picture to disk on a worker, then drops it from memory. If the write fails it stays in memory.

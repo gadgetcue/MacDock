@@ -415,7 +415,7 @@ namespace MacDock
         public static void Resume()
         {
             if (timer == null && Until == null) return;
-            if (timer == null) timer = new System.Threading.Timer(_ => Tick());
+            if (timer == null) { var t = new System.Threading.Timer(_ => Tick()); if (System.Threading.Interlocked.CompareExchange(ref timer, t, null) != null) t.Dispose(); } // callers on several threads: keep one timer
             timer.Change(Until == null ? System.Threading.Timeout.Infinite : 0, Until == null ? System.Threading.Timeout.Infinite : 15000);
         }
 

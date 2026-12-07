@@ -363,11 +363,12 @@ namespace MacDock
         public static void Release() { lock (gate) { SetCfg.SetBool("wallpaper-mac", false); previewing = false; WpLayer.Hide(); } }
 
         static System.Threading.Timer clock;
+        static int started; // Sync runs on the UI thread, the timer and the SystemEvents thread: set up once, not once per caller
 
         // Startup, every Windows setting change and every minute: follow the theme or the sun. Cheap when nothing changed.
         public static void Sync()
         {
-            if (clock == null)
+            if (System.Threading.Interlocked.Exchange(ref started, 1) == 0)
             {
                 WpAuto.Watch();
                 clock = new System.Threading.Timer(_ => Sync(), null, 60000, 60000);

@@ -94,6 +94,7 @@ namespace MacDock
         [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out GRect r);
         [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attr, out GRect r, int size);
         [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int value, int size);
+        [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr h);
         [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, int flags);
 
         readonly string target;
@@ -114,7 +115,19 @@ namespace MacDock
             KeyPreview = true;
             Opacity = 0;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
-            try { using (Bitmap b = IconOf(target)) if (b != null) using (var small = new Bitmap(b, 64, 64)) Icon = Icon.FromHandle(small.GetHicon()); } catch (Exception ex) { Program.Log(ex); }
+            // Icon.FromHandle doesn't own the HICON: keep an owned copy and destroy the handle, or every window leaks a GDI handle.
+            try
+            {
+                using (Bitmap b = IconOf(target))
+                    if (b != null)
+                        using (var small = new Bitmap(b, 64, 64))
+                        {
+                            IntPtr h = small.GetHicon();
+                            try { using (Icon borrowed = Icon.FromHandle(h)) { Icon owned = (Icon)borrowed.Clone(); Icon = owned; Disposed += (s, e) => owned.Dispose(); } }
+                            finally { DestroyIcon(h); }
+                        }
+            }
+            catch (Exception ex) { Program.Log(ex); }
             lastLight = Theme.Light;
             BackColor = Back;
             themeTick.Tick += (s, a) => { if (Theme.Light != lastLight) { lastLight = Theme.Light; BackColor = Back; Reskin(); Dark(); Invalidate(true); } ApplyGlass(); };

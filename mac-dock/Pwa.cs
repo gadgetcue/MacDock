@@ -49,7 +49,7 @@ namespace MacDock
                 }
                 if (h == IntPtr.Zero) h = GetClassLongPtr(hwnd, -14); // GCL_HICON
                 if (h == IntPtr.Zero) return null;
-                using (Icon ico = Icon.FromHandle(h)) return new Bitmap(ico.ToBitmap());
+                using (Icon ico = Icon.FromHandle(h)) using (Bitmap b = ico.ToBitmap()) return new Bitmap(b);
             }
             catch { return null; }
         }

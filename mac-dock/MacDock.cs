@@ -34,10 +34,31 @@ namespace MacDock
         [DllImport("user32.dll")] static extern void DisableProcessWindowsGhosting();
 
         // Starts the replacement instance directly (no cmd.exe chain). "--wait" lets this one exit first.
+        // A dock that crashes right after every start must not restart forever: after LoopMax automatic restarts within
+        // LoopWindow it stops, and the Windows taskbar stays. The next manual start or sign-in begins a fresh count.
+        internal const int LoopMax = 5;
+        internal static readonly TimeSpan LoopWindow = TimeSpan.FromMinutes(5);
+        static string LoopFile { get { return Path.Combine(AppPaths.LogDir, "relaunches.txt"); } }
+        static bool CrashLoop()
+        {
+            try
+            {
+                Directory.CreateDirectory(AppPaths.LogDir);
+                var recent = new List<long>();
+                if (File.Exists(LoopFile)) foreach (string l in File.ReadAllLines(LoopFile)) { long t; if (long.TryParse(l, out t)) recent.Add(t); }
+                bool loop = TooMany(recent, DateTime.UtcNow);
+                if (!loop) { recent.Add(DateTime.UtcNow.Ticks); File.WriteAllLines(LoopFile, recent.Where(t => DateTime.UtcNow.Ticks - t < LoopWindow.Ticks).Select(t => t.ToString()).ToArray()); }
+                return loop;
+            }
+            catch (Exception ex) { Log(ex); return false; }
+        }
+        internal static bool TooMany(List<long> ticks, DateTime nowUtc) { return ticks.Count(t => nowUtc.Ticks - t < LoopWindow.Ticks) >= LoopMax; }
+
         // Handoff (keep the taskbar hidden on exit) is set only once a replacement really started: if both spawns fail, this
         // instance's exit must still bring the taskbar back.
         internal static bool Relaunch()
         {
+            if (CrashLoop()) { Log("RELAUNCH skipped: " + LoopMax + " restarts within " + LoopWindow.TotalMinutes + " minutes; leaving the taskbar on"); return false; }
             string exe = Application.ExecutablePath;
             if (SpawnDetached(exe, "--wait")) { TaskbarControl.Handoff = true; return true; }
             try { Process.Start(new ProcessStartInfo(exe, "--wait --detached") { UseShellExecute = false }); TaskbarControl.Handoff = true; return true; }
@@ -376,12 +397,14 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
         internal static void DumpUiStack(System.Threading.Thread uiThread)
         {
             var done = new System.Threading.ManualResetEventSlim(false);
+            var suspended = new System.Threading.ManualResetEventSlim(false);
             var walker = new System.Threading.Thread(() =>
             {
                 string text = null;
                 try
                 {
                     uiThread.Suspend();
+                    suspended.Set();
                     try { text = new StackTrace(uiThread, false).ToString(); }
                     finally { try { uiThread.Resume(); } catch { } }
                 }
@@ -390,6 +413,9 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
                 if (text != null) Log("UI STALL stack:" + Environment.NewLine + text);
             });
             walker.IsBackground = true; walker.Start();
+            // The 1 s allowance starts once the thread is really suspended: a Resume sent before the walker's Suspend (a slow
+            // thread start under load) would leave the UI thread suspended for good.
+            if (!suspended.Wait(5000) && !done.IsSet) { Log("UI STALL stack: walker did not start"); return; }
             if (!done.Wait(1000)) try { uiThread.Resume(); } catch { }
         }
 #pragma warning restore 618
@@ -926,7 +952,9 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
         {
             ShowDockOn = true;  // never fully hidden by the "show dock" switch
             string ah = SetCfg.Get("auto-hide-dock");
-            for (int i = 0; ah == null && i < 5; i++) { System.Threading.Thread.Sleep(100); ah = SetCfg.Get("auto-hide-dock"); } // file may be briefly locked at startup
+            // dock.txt may be mid-replace at startup: retry only while the file itself is missing, not when the line is simply
+            // absent (the default), which used to cost every user a 500 ms freeze here.
+            for (int i = 0; ah == null && i < 5 && !File.Exists(AppPaths.Config); i++) { System.Threading.Thread.Sleep(100); ah = SetCfg.Get("auto-hide-dock"); }
             AutoHideOn = ah != null && SetCfg.GetBool("auto-hide-dock", false);
         }
 

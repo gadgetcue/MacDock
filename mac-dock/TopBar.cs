@@ -36,6 +36,8 @@ namespace MacDock
     // The frosted dropdown. Never takes focus, so the app underneath keeps receiving the menu's keystrokes.
     sealed partial class MenuPopup : Form
     {
+        static readonly StringFormat MenuLeft = new StringFormat { LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap };
+        static readonly StringFormat MenuRight = new StringFormat { LineAlignment = StringAlignment.Center, Alignment = StringAlignment.Far, FormatFlags = StringFormatFlags.NoWrap };
         const int ItemHeight = 24, SepHeight = 9, PadY = 6, PadX = 14, Radius = 10;
 
         readonly List<MenuEntry> entries;
@@ -363,8 +365,8 @@ namespace MacDock
                     GlassRim.Draw(g, edge, Radius, 1f, false, null, GlassRim.Soft);
                 }
 
-                var left = new StringFormat { LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap };
-                var right = new StringFormat { LineAlignment = StringAlignment.Center, Alignment = StringAlignment.Far, FormatFlags = StringFormatFlags.NoWrap };
+                StringFormat left = MenuLeft;
+                StringFormat right = MenuRight;
 
                 for (int i = 0; i < entries.Count; i++)
                 {
@@ -414,6 +416,8 @@ namespace MacDock
 
     sealed partial class TopBar : Form
     {
+        static readonly StringFormat BarFormat = new StringFormat(StringFormat.GenericTypographic) { LineAlignment = StringAlignment.Center };
+        static readonly StringFormat BarCentered = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
         // Padding (Settings > Menu bar): @bar-pad-x / @bar-pad-y are pixels added to the built-in layout; 0 = the default look.
         public const int BaseHeight = 30; // the layout the items are drawn in, centred in the bar
         public const int MinPadX = -4, MaxPadX = 10, MinPadY = -2, MaxPadY = 7;
@@ -855,7 +859,7 @@ namespace MacDock
 
             var white = new SolidBrush(Color.FromArgb(240, 255, 255, 255));
             var dim = new SolidBrush(Color.FromArgb(190, 255, 255, 255));
-            var format = new StringFormat(StringFormat.GenericTypographic) { LineAlignment = StringAlignment.Center };
+            StringFormat format = BarFormat; // shared: one per redraw (every clock tick and hover) was never disposed
 
             // Items are laid out in the 30 px design and moved to the middle of the bar; hit rects span its whole height.
             int dy = PadY, px = PadX;
@@ -885,7 +889,7 @@ namespace MacDock
             // Right: laid out from the edge inward, like the macOS menu extras.
             float right = Width - 14 - px;
 
-            var centered = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+            StringFormat centered = BarCentered;
             // The right side is a set of blocks laid out from the edge inward, in the order saved as @bar-order (Settings > Menu bar).
             var blocks = new Dictionary<string, Action>();
             blocks["clock"] = () =>

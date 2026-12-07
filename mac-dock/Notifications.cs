@@ -103,6 +103,8 @@ namespace MacDock
             return Await(m.Invoke(null, args), m.ReturnType);
         }
 
+        internal static TimeSpan AwaitTimeout = TimeSpan.FromSeconds(10);
+
         static object Await(object operation, Type operationType)
         {
             Type result = operationType.GetGenericArguments()[0];
@@ -113,6 +115,9 @@ namespace MacDock
                 !m.GetParameters()[0].ParameterType.Name.Contains("Progress"));
 
             object task = asTask.MakeGenericMethod(result).Invoke(null, new[] { operation });
+            // Never wait forever: one media app whose call never completes would otherwise stop the feed thread (Now Playing,
+            // notifications) for good.
+            if (!((System.Threading.Tasks.Task)task).Wait(AwaitTimeout)) throw new TimeoutException("WinRT call did not complete in " + AwaitTimeout.TotalSeconds + " s");
             return task.GetType().GetProperty("Result").GetValue(task, null);
         }
     }
@@ -464,7 +469,7 @@ namespace MacDock
                     }
                     catch (IOException)
                     {
-                        if (attempt >= 4) { lastStamp = DateTime.MinValue; return null; } // try again on the next poll
+                        if (attempt >= 4) { lastStamp = DateTime.MinValue; Scrub(); return null; } // try again on the next poll
                         System.Threading.Thread.Sleep(40);
                     }
                 }
@@ -473,7 +478,7 @@ namespace MacDock
             var result = new List<NotificationInfo>();
             IntPtr db;
             // Read-write on our private copy so SQLite can rebuild the -shm index; the original is never touched.
-            if (sqlite3_open_v2(Path.Combine(CopyDir, "wpndatabase.db"), out db, 2 /* SQLITE_OPEN_READWRITE */, IntPtr.Zero) != 0) return null;
+            if (sqlite3_open_v2(Path.Combine(CopyDir, "wpndatabase.db"), out db, 2 /* SQLITE_OPEN_READWRITE */, IntPtr.Zero) != 0) { Scrub(); return null; }
             try
             {
                 string sql = "SELECT n.Id, h.PrimaryId, n.ArrivalTime, n.Payload FROM Notification n " +
@@ -492,8 +497,15 @@ namespace MacDock
                 }
                 finally { sqlite3_finalize(stmt); }
             }
-            finally { sqlite3_close(db); }
+            finally { sqlite3_close(db); Scrub(); }
             return result;
+        }
+
+        // The copy holds the text of every recent toast: it lives only while it is read.
+        static void Scrub()
+        {
+            foreach (string f in new[] { "wpndatabase.db", "wpndatabase.db-wal", "wpndatabase.db-shm" })
+                try { string p = Path.Combine(CopyDir, f); if (File.Exists(p)) File.Delete(p); } catch { }
         }
 
         static string Text(IntPtr stmt, int column)

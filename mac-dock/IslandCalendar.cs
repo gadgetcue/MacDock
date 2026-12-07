@@ -143,29 +143,45 @@ namespace MacDock
         static object Prop(object o, string name) { return Invoke(o, name, BindingFlags.GetProperty); }
 
         // Only attaches to an Outlook that is already open: it is never started just for this.
+        // Every COM object taken from Outlook is released when the poll ends: held references keep Outlook running after
+        // the person closes it.
         static bool Outlook(List<CalEvent> into, DateTime from, DateTime to, bool allDay, int most)
         {
-            if (System.Diagnostics.Process.GetProcessesByName("OUTLOOK").Length == 0) return false;
-            object app = Marshal.GetActiveObject("Outlook.Application");
-            object ns = Invoke(app, "GetNamespace", BindingFlags.InvokeMethod, "MAPI");
-            object folder = Invoke(ns, "GetDefaultFolder", BindingFlags.InvokeMethod, 9); // olFolderCalendar
-            object items = Prop(folder, "Items");
-            Invoke(items, "Sort", BindingFlags.InvokeMethod, "[Start]");
-            Invoke(items, "IncludeRecurrences", BindingFlags.SetProperty, true);
-            string filter = "[End] > '" + from.ToString("g") + "' AND [Start] < '" + to.ToString("g") + "'";
-            object found = Invoke(items, "Restrict", BindingFlags.InvokeMethod, filter);
-            object item = Invoke(found, "GetFirst", BindingFlags.InvokeMethod);
-            for (int i = 0; item != null && i < most; i++)
+            System.Diagnostics.Process[] running = System.Diagnostics.Process.GetProcessesByName("OUTLOOK");
+            bool open = running.Length > 0;
+            foreach (var p in running) p.Dispose();
+            if (!open) return false;
+            var held = new List<object>();
+            Func<object, object> keep = o => { if (o != null && Marshal.IsComObject(o)) held.Add(o); return o; };
+            try
             {
-                bool whole = (bool)Prop(item, "AllDayEvent");
-                if (allDay || !whole)
+                object app = keep(Marshal.GetActiveObject("Outlook.Application"));
+                object ns = keep(Invoke(app, "GetNamespace", BindingFlags.InvokeMethod, "MAPI"));
+                object folder = keep(Invoke(ns, "GetDefaultFolder", BindingFlags.InvokeMethod, 9)); // olFolderCalendar
+                object items = keep(Prop(folder, "Items"));
+                Invoke(items, "Sort", BindingFlags.InvokeMethod, "[Start]");
+                Invoke(items, "IncludeRecurrences", BindingFlags.SetProperty, true);
+                string filter = "[End] > '" + from.ToString("g") + "' AND [Start] < '" + to.ToString("g") + "'";
+                object found = keep(Invoke(items, "Restrict", BindingFlags.InvokeMethod, filter));
+                object item = keep(Invoke(found, "GetFirst", BindingFlags.InvokeMethod));
+                for (int i = 0; item != null && i < most; i++)
                 {
-                    string where = (Prop(item, "Location") as string ?? "") + " " + (Prop(item, "Body") as string ?? "");
-                    into.Add(new CalEvent { AllDay = whole, Source = 2, Title = Prop(item, "Subject") as string ?? "Meeting", Start = (DateTime)Prop(item, "Start"), End = (DateTime)Prop(item, "End"), JoinUrl = Ics.JoinLink(where) });
+                    bool whole = (bool)Prop(item, "AllDayEvent");
+                    if (allDay || !whole)
+                    {
+                        // The body is read only when the location has no meeting link: it is the large, sensitive part.
+                        string where = Prop(item, "Location") as string ?? "";
+                        string join = Ics.JoinLink(where) ?? Ics.JoinLink(Prop(item, "Body") as string);
+                        into.Add(new CalEvent { AllDay = whole, Source = 2, Title = Prop(item, "Subject") as string ?? "Meeting", Start = (DateTime)Prop(item, "Start"), End = (DateTime)Prop(item, "End"), JoinUrl = join });
+                    }
+                    item = keep(Invoke(found, "GetNext", BindingFlags.InvokeMethod));
                 }
-                item = Invoke(found, "GetNext", BindingFlags.InvokeMethod);
+                return true;
             }
-            return true;
+            finally
+            {
+                for (int i = held.Count - 1; i >= 0; i--) try { Marshal.ReleaseComObject(held[i]); } catch { }
+            }
         }
     }
 
