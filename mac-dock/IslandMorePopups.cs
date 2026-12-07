@@ -124,15 +124,15 @@ namespace MacDock
             if (!moreStarted) StartMorePops();
             PopTrigger();
             // Each check is isolated: one failing never stops the others.
-            try { CheckAirplane(); } catch { }
-            try { CheckNetwork(); } catch { }
-            try { CheckMicMute(); } catch { }
-            try { CheckRecordingPop(); } catch { }
-            try { CheckFull(); } catch { }
-            try { CheckLoad(); } catch { }  try { CheckSports(); } catch { }
-            try { CheckLayout(); } catch { }
-            try { CheckTrack(); } catch { }
-            try { CheckPendingBt(); } catch { }
+            try { CheckAirplane(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+            try { CheckNetwork(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+            try { CheckMicMute(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+            try { CheckRecordingPop(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+            try { CheckFull(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+            try { CheckLoad(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }  try { CheckSports(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+            try { CheckLayout(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+            try { CheckTrack(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+            try { CheckPendingBt(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             try { CheckDrives(); } catch (Exception e) { Program.Log("Storage scan: " + e.Message); }
             moreSeen = true;
         }
@@ -153,7 +153,7 @@ namespace MacDock
         void OnUi(Action a)
         {
             try { if (IsHandleCreated && !IsDisposed) BeginInvoke(a); }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         // One line: the title and the detail share the pill, so both are trimmed to fit side by side.
@@ -328,7 +328,7 @@ namespace MacDock
                             if (!string.IsNullOrEmpty(s)) return s.Substring(s.LastIndexOf(';') + 1);
                         }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return "USB device";
         }
 

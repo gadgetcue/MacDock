@@ -87,7 +87,7 @@ namespace MacDock
                     if (v != null) res.Add(new AppSession { Name = name, Vol = v });
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return res;
         }
     }

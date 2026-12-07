@@ -44,7 +44,7 @@ namespace MacDock
                 double dur = (end - start).TotalSeconds;
                 if (dur < 1) return null; // live streams and apps that report no timeline
                 bool seek = false;
-                try { seek = (bool)Rt.Get(Rt.Get(Rt.Call(s, "GetPlaybackInfo"), "Controls"), "IsPlaybackPositionEnabled"); } catch { }
+                try { seek = (bool)Rt.Get(Rt.Get(Rt.Call(s, "GetPlaybackInfo"), "Controls"), "IsPlaybackPositionEnabled"); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 DateTime u = updated.UtcDateTime;
                 if (u.Year < 2000 || u > DateTime.UtcNow) u = DateTime.UtcNow;
                 MediaTimeline k = seeked;
@@ -62,7 +62,7 @@ namespace MacDock
             if (s == null || t == null) return;
             long ticks = TimeSpan.FromSeconds(t.Start + secondsFromStart).Ticks;
             Timeline = seeked = new MediaTimeline { Position = secondsFromStart, Duration = t.Duration, Start = t.Start, UpdatedUtc = DateTime.UtcNow, Playing = t.Playing, CanSeek = t.CanSeek };
-            Task.Run(() => { try { Rt.Call(s, "TryChangePlaybackPositionAsync", ticks); } catch { } });
+            Task.Run(() => { try { Rt.Call(s, "TryChangePlaybackPositionAsync", ticks); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } });
         }
     }
 
@@ -145,7 +145,7 @@ namespace MacDock
                     tint = Color.FromArgb((int)Math.Min(255, r * lift), (int)Math.Min(255, gr * lift), (int)Math.Min(255, b * lift));
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return tint;
         }
 

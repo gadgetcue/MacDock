@@ -92,7 +92,7 @@ namespace MacDock
                     if (k != null && k.GetValue("BatteryChargeMode") != null)
                         k.SetValue("BatteryChargeMode", m == ChargeMode.Conservation ? "Storage" : m == ChargeMode.Rapid ? "Quick" : "Normal");
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
     }
 }

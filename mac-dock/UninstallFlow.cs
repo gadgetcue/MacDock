@@ -467,8 +467,8 @@ namespace MacDock
             catch (Exception ex) { check("exception " + ex, false); }
             finally
             {
-                try { Registry.CurrentUser.DeleteSubKeyTree(root + id, false); } catch { }
-                try { File.Delete(lnk); File.Delete(url); if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch { }
+                try { Registry.CurrentUser.DeleteSubKeyTree(root + id, false); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+                try { File.Delete(lnk); File.Delete(url); if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
             log.Add(bad == 0 ? "ALL PASS" : bad + " FAILED");
             File.WriteAllLines(outFile, log);

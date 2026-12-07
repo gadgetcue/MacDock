@@ -200,7 +200,7 @@ namespace MacDock
                         g.InterpolationMode = InterpolationMode.HighQualityBilinear;
                         g.DrawImage(wall, (Width - wall.Width * s) / 2, (Height - wall.Height * s) / 2, wall.Width * s, wall.Height * s);
                     }
-                    catch { }
+                    catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 }
                 using (var dim = new SolidBrush(Color.FromArgb(110, 0, 0, 0))) g.FillRectangle(dim, 0, 0, Width, Height);
             }

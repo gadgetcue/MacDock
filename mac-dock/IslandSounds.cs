@@ -21,7 +21,7 @@ namespace MacDock
                 if (player == null) { player = new SoundPlayer(Wave(from, to, seconds)); player.Load(); }
                 player.Play(); // returns immediately
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         // 16-bit mono sine glide with a soft attack and exponential decay.

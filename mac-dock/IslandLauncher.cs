@@ -76,7 +76,7 @@ namespace MacDock
             if (!icons.TryGetValue(path, out bmp))
             {
                 try { bmp = ShellIcons.Load(path, 128); if (ShellIcons.IsBlank(bmp)) bmp = null; } catch { bmp = null; }
-                if (bmp == null) try { bmp = ShellIcons.Generic(name, 128); } catch { }
+                if (bmp == null) try { bmp = ShellIcons.Generic(name, 128); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 icons[path] = bmp;
             }
             return new LaunchEntry { Path = path, Name = Typography.Safe(name), Icon = bmp };
@@ -86,7 +86,7 @@ namespace MacDock
         {
             System.Threading.ThreadPool.QueueUserWorkItem(delegate
             {
-                try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); } catch { }
+                try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             });
         }
     }

@@ -95,7 +95,7 @@ namespace MacDock
                     return 1f / hz;
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return 1f / 60;
         }
 
@@ -104,7 +104,7 @@ namespace MacDock
         int seenGen;
         // Displays or scaling changed: every driver reads its monitor's rate again on its next wake or step.
         internal static void DisplaysChanged() { lock (rates) rates.Clear(); displayGen++; }
-        static VsyncDriver() { try { Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (s, e) => DisplaysChanged(); } catch { } }
+        static VsyncDriver() { try { Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (s, e) => DisplaysChanged(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }
 
         // UI thread: which monitor is the window on now? Cheap; re-run on every wake and step so a moved window re-targets.
         void CheckMonitor()
@@ -120,14 +120,14 @@ namespace MacDock
                 if (!GetMonitorInfo(m, ref mi)) return;
                 curMon = m; devName = mi.dev; dt = DisplayDt(mi.dev); recheck = true; // refine from measured ticks if the vblank wait is unavailable
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         // Worker thread: (re)open the output of the current monitor.
         void OpenOutput()
         {
             recheck = false;
-            if (haveWait) { try { CloseAdapter c = new CloseAdapter { hAdapter = wait.hAdapter }; D3DKMTCloseAdapter(ref c); } catch { } haveWait = false; }
+            if (haveWait) { try { CloseAdapter c = new CloseAdapter { hAdapter = wait.hAdapter }; D3DKMTCloseAdapter(ref c); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } haveWait = false; }
             string dev = devName; if (dev == null || !UseVblankWait || vblankBad) return;
             try
             {
@@ -138,14 +138,14 @@ namespace MacDock
                 DeleteDC(dc);
                 if (r == 0) { wait = new WaitVblank { hAdapter = oa.hAdapter, src = oa.src }; haveWait = true; }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         // Blocks until the next vblank of the window's monitor (or a compositor tick if that isn't available).
         void WaitFrame()
         {
             if (recheck) OpenOutput();
-            if (haveWait) { try { if (D3DKMTWaitForVerticalBlankEvent(ref wait) == 0) return; } catch { } haveWait = false; }
+            if (haveWait) { try { if (D3DKMTWaitForVerticalBlankEvent(ref wait) == 0) return; } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } haveWait = false; }
             // Compositor clock: ticks exactly at the DWM composition rate. DwmFlush returned every 7-20 ms on mixed-rate
             // monitors, halving animation frame rates. Where the clock doesn't tick (timeouts), DwmFlush takes over for a while.
             if (Environment.TickCount - dcompRetryAt >= 0)

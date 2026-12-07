@@ -539,7 +539,7 @@ namespace MacDock
                     found.AddRange(Directory.GetFiles(dir).Where(f => types.Contains(System.IO.Path.GetExtension(f).ToLowerInvariant())));
                     foreach (string sub in Directory.GetDirectories(dir)) if ((File.GetAttributes(sub) & (FileAttributes.Hidden | FileAttributes.ReparsePoint)) == 0) todo.Enqueue(sub);
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
             var rng = new Random();
             return found.OrderBy(x => rng.Next()).ToList();
@@ -591,7 +591,7 @@ namespace MacDock
                 int v = o == null ? 1 : Convert.ToInt32(o);
                 turn = v == 3 ? 180 : v == 6 ? 90 : v == 8 ? 270 : 0;
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             var b = new BitmapImage();
             b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.StreamSource = new MemoryStream(data);
             b.DecodePixelWidth = width; b.EndInit(); b.Freeze();

@@ -148,7 +148,7 @@ namespace MacDock
         void Release()
         {
             DropTextures();
-            if (target != null) { try { Marshal.ReleaseComObject(target); } catch { } target = null; }
+            if (target != null) { try { Marshal.ReleaseComObject(target); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } target = null; }
         }
 
         public void Dispose() { Release(); }

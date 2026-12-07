@@ -480,7 +480,7 @@ namespace MacDock
                 return true;
             }
             if (field != 0 && key == Keys.Back) { Typed(fresh || typed.Length == 0 ? "" : typed.Substring(0, typed.Length - 1)); Redraw(); return true; }
-            if (keyData == (Keys.Control | Keys.C)) { try { Clipboard.SetText(field > HexId ? typed : "#" + Hex(color)); } catch { } return true; }
+            if (keyData == (Keys.Control | Keys.C)) { try { Clipboard.SetText(field > HexId ? typed : "#" + Hex(color)); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } return true; }
             if (keyData == (Keys.Control | Keys.V))
             {
                 try
@@ -488,7 +488,7 @@ namespace MacDock
                     Color c;
                     if (TryHex(Clipboard.GetText(), out c)) { Use(c); field = 0; Redraw(); }
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 return true;
             }
             return base.ProcessCmdKey(ref msg, keyData);

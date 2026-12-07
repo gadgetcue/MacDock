@@ -19,16 +19,16 @@ namespace MacDock
         {
             if (baseStamp != null) return baseStamp;
             var sb = new StringBuilder("v1|");
-            try { sb.Append(File.GetLastWriteTimeUtc(System.Windows.Forms.Application.ExecutablePath).Ticks).Append('|'); } catch { }
+            try { sb.Append(File.GetLastWriteTimeUtc(System.Windows.Forms.Application.ExecutablePath).Ticks).Append('|'); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             sb.Append(Theme.Light).Append('|');
-            try { sb.Append(IconPack.Enabled).Append('|'); } catch { }
+            try { sb.Append(IconPack.Enabled).Append('|'); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             try
             {
                 foreach (string d in new[] { AppPaths.IconsDir, IconPack.CustomDir, Path.Combine(AppPaths.IconsDir, "dark"), Path.GetFullPath(Path.Combine(AppPaths.ExeDir, "..", "icons")), Path.GetFullPath(Path.Combine(AppPaths.ExeDir, "..", "dark-icons")), Path.Combine(AppPaths.ExeDir, "icons-theme") })
                     if (Directory.Exists(d)) sb.Append(d).Append(Directory.GetLastWriteTimeUtc(d).Ticks).Append('|');
                 if (File.Exists(AppPaths.IconMap)) sb.Append(File.GetLastWriteTimeUtc(AppPaths.IconMap).Ticks);
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return baseStamp = sb.ToString();
         }
 
@@ -74,7 +74,7 @@ namespace MacDock
                     foreach (string f in Directory.GetFiles(Dir, "*.png"))
                         if (File.GetLastAccessTimeUtc(f) < DateTime.UtcNow.AddDays(-60) && File.GetLastWriteTimeUtc(f) < DateTime.UtcNow.AddDays(-60)) File.Delete(f);
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
     }
 }

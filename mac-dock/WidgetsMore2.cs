@@ -353,7 +353,7 @@ namespace MacDock
                             if (!by.TryGetValue(p.ProcessName, out u)) by[p.ProcessName] = u = new Use { Name = p.ProcessName };
                             u.Bytes += p.WorkingSet64;
                         }
-                        catch { }
+                        catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                     var top = by.Values.OrderByDescending(u => u.Bytes).Take(6).ToArray();
                     foreach (Use u in top) // window lookup only for the six shown
                         u.Window = !Protected(u.Name) && all.Any(p => { try { return p.Id != self && string.Equals(p.ProcessName, u.Name, StringComparison.OrdinalIgnoreCase) && p.MainWindowHandle != IntPtr.Zero; } catch { return false; } });

@@ -623,7 +623,7 @@ namespace MacDock
                 if (!string.IsNullOrEmpty(want))
                     foreach (Screen sc in Screen.AllScreens) if (string.Equals(sc.DeviceName, want, StringComparison.OrdinalIgnoreCase)) return sc;
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return Screen.PrimaryScreen;
         }
 
@@ -648,7 +648,7 @@ namespace MacDock
                 appBarRegistered = true;
                 DockClamp.BarBottom = screen.Top + ReserveH; DockClamp.Monitor = screen; DockClamp.Start(); // windows dragged up under the bar get slid back below it
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         void ReleaseScreenSpace()
@@ -917,7 +917,7 @@ namespace MacDock
             right -= 18;
             var avatar = new RectangleF(right, 6, 18, 18);
 
-            if (!avatarHooked) { avatarHooked = true; Avatars.Changed += () => { try { BeginInvoke((MethodInvoker)Redraw); } catch { } }; }
+            if (!avatarHooked) { avatarHooked = true; Avatars.Changed += () => { try { BeginInvoke((MethodInvoker)Redraw); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }; }
             Avatars.Draw(g, avatar);
             AddHit("profile", right - 5, 28, () => TogglePanel("profile"));
             right -= 12;
@@ -1305,7 +1305,7 @@ namespace MacDock
                         clockWasOpen = exe != null && exe.EndsWith("ShellExperienceHost.exe", StringComparison.OrdinalIgnoreCase);
                         if (clockWasOpen) { WinUtil.Combo(0x1B); clockClosedAt = DateTime.UtcNow; }
                     }
-                    catch { }
+                    catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 }
         }
 
@@ -1318,12 +1318,12 @@ namespace MacDock
             base.OnMouseDoubleClick(e);
             if (e.Button != MouseButtons.Left) return;
             foreach (Hit h in hits)
-                if (h.DoubleClick != null && h.Rect.Contains(e.X, e.Y)) { dblAt = DateTime.UtcNow; try { h.DoubleClick(); } catch { } return; }
+                if (h.DoubleClick != null && h.Rect.Contains(e.X, e.Y)) { dblAt = DateTime.UtcNow; try { h.DoubleClick(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } return; }
             // Double-click on empty bar space maximizes or restores the front window.
             bool onHit = false; foreach (Hit h in hits) if (h.Rect.Contains(e.X, e.Y)) { onHit = true; break; } foreach (RectangleF tr in titleRects) if (tr.Contains(e.X, e.Y)) { onHit = true; break; }
             if (!onHit) { IntPtr fg = Win32.GetForegroundWindow(); uint fpid = 0; if (fg != IntPtr.Zero) NativeMethods.GetWindowThreadProcessId(fg, out fpid);
                 // Never our own windows (dock, island, Settings): maximizing the dock window wrecks its layout. Async, so a hung app can't freeze the bar.
-                if (fg != IntPtr.Zero && fpid != (uint)Process.GetCurrentProcess().Id && fg != GetShellWindow() && fg != GetDesktopWindow()) { dblAt = DateTime.UtcNow; try { NativeMethods.ShowWindowAsync(fg, IsZoomedWin(fg) ? 9 : 3); } catch { } } }
+                if (fg != IntPtr.Zero && fpid != (uint)Process.GetCurrentProcess().Id && fg != GetShellWindow() && fg != GetDesktopWindow()) { dblAt = DateTime.UtcNow; try { NativeMethods.ShowWindowAsync(fg, IsZoomedWin(fg) ? 9 : 3); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } } }
         }
 
         protected override void OnMouseUp(MouseEventArgs e)
@@ -1334,7 +1334,7 @@ namespace MacDock
             if (e.Button == MouseButtons.Right)
             {
                 foreach (Hit h in hits)
-                    if (h.RightClick != null && h.Rect.Contains(e.X, e.Y) && !(h.Block == "ccbar" && BarLayout.Locked)) { CloseMenu(); try { h.RightClick(); } catch { } return; }
+                    if (h.RightClick != null && h.Rect.Contains(e.X, e.Y) && !(h.Block == "ccbar" && BarLayout.Locked)) { CloseMenu(); try { h.RightClick(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } return; }
                 Hit on = hits.FirstOrDefault(h => h.Rect.Contains(e.X, e.Y));
                 OpenIconMenu(on == null ? null : on.Block, e.X);
                 return;
@@ -1353,7 +1353,7 @@ namespace MacDock
                 if (h.Rect.Contains(e.X, e.Y))
                 {
                     CloseMenu();
-                    try { h.Click(); } catch { }
+                    try { h.Click(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                     return;
                 }
             }
@@ -1398,7 +1398,7 @@ namespace MacDock
 
         static Action Open(string target)
         {
-            return () => { try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); } catch { } };
+            return () => { try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } };
         }
 
         static Action Confirm(string question, Action action)

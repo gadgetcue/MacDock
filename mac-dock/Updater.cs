@@ -37,7 +37,7 @@ namespace MacDock
             var t = new Thread(() =>
             {
                 try { Do(); }
-                catch (Exception e) { Program.Log("update: " + e); try { UpdateToast.Post("Update failed: " + e.Message, 8); } catch { } }
+                catch (Exception e) { Program.Log("update: " + e); try { UpdateToast.Post("Update failed: " + e.Message, 8); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }
                 finally { busy = 0; }
             });
             t.IsBackground = true;

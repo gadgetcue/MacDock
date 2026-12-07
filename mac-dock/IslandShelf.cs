@@ -97,8 +97,8 @@ namespace MacDock
                 foreach (ShelfItem item in added)
                 {
                     Bitmap bmp = null;
-                    try { bmp = ShellIcons.LoadThumb(item.Path, 96); if (ShellIcons.IsBlank(bmp)) bmp = ShellIcons.Load(item.Path, 96); } catch { }
-                    try { if (bmp == null) bmp = ShellIcons.Generic(item.Name, 96); } catch { }
+                    try { bmp = ShellIcons.LoadThumb(item.Path, 96); if (ShellIcons.IsBlank(bmp)) bmp = ShellIcons.Load(item.Path, 96); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+                    try { if (bmp == null) bmp = ShellIcons.Generic(item.Name, 96); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                     ShelfItem it = item; Bitmap b = bmp;
                     try { BeginInvoke((Action)delegate { if (shelf.Contains(it)) { it.Icon = b; Wake(); } else if (b != null) b.Dispose(); }); }
                     catch { return; }
@@ -147,7 +147,7 @@ namespace MacDock
             if (paths.Count == 0) return true;
             draggingOut = true;
             try { DoDragDrop(new DataObject(DataFormats.FileDrop, paths.ToArray()), DragDropEffects.Copy | DragDropEffects.Link); }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             finally { draggingOut = false; }
             Wake();
             return true;

@@ -444,7 +444,7 @@ namespace MacDock
                 foreach (var pkg in found)
                 {
                     bool system = pkg.IsFramework;
-                    try { system |= pkg.SignatureKind == Windows.ApplicationModel.PackageSignatureKind.System; } catch { }
+                    try { system |= pkg.SignatureKind == Windows.ApplicationModel.PackageSignatureKind.System; } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                     if (system)
                     {
                         p.Kind = Kind.Protected; p.Reason = p.Name + " is a built-in part of Windows and can't be uninstalled.";
@@ -540,7 +540,7 @@ namespace MacDock
                 Thread.Sleep(300);
             }
             int exit = 0;
-            try { if (started != null && started.HasExited) exit = started.ExitCode; } catch { } // an elevated process may not tell
+            try { if (started != null && started.HasExited) exit = started.ExitCode; } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } // an elevated process may not tell
             if (started != null) started.Dispose();
 
             if (!StillInstalled(p))
@@ -635,7 +635,7 @@ namespace MacDock
                 files.AddRange(Directory.GetFiles(dir));
                 if (depth > 0) foreach (string d in Directory.GetDirectories(dir)) Walk(d, files, depth - 1);
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         public static bool IsShortcutFile(string f)
@@ -775,7 +775,7 @@ namespace MacDock
                 if (ShortcutRoots().Any(r => Same(r.TrimEnd('\\'), dir)) || !ShortcutRoots().Any(r => Under(dir, r))) return;
                 if (Directory.GetFileSystemEntries(dir).Length == 0) Directory.Delete(dir);
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
     }
 }

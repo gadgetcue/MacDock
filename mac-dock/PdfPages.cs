@@ -33,7 +33,7 @@ namespace MacDock
                 using (Process child = Process.Start(psi))
                     if (!child.WaitForExit(300000))
                     {
-                        try { child.Kill(); child.WaitForExit(5000); } catch { } // only the renderer started above
+                        try { child.Kill(); child.WaitForExit(5000); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } // only the renderer started above
                         throw new IOException("The PDF took too long to open");
                     }
                 string error = Path.Combine(dir, "error.txt"), list = Path.Combine(dir, "pages.txt");
@@ -96,7 +96,7 @@ namespace MacDock
             catch (Exception e)
             {
                 code = 2;
-                try { File.WriteAllText(Path.Combine(dir, "error.txt"), e.GetBaseException().Message.Trim()); } catch { }
+                try { File.WriteAllText(Path.Combine(dir, "error.txt"), e.GetBaseException().Message.Trim()); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
             TerminateProcess(GetCurrentProcess(), code);
         }

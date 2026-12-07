@@ -130,7 +130,7 @@ namespace MacDock
         static string lastDiag = "";
         public static void Diag(string s)
         {
-            try { if (s == lastDiag) return; lastDiag = s; File.AppendAllText(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MacDock", "dock.log"), DateTime.Now + " TL: " + s + "\r\n"); } catch { }
+            try { if (s == lastDiag) return; lastDiag = s; File.AppendAllText(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MacDock", "dock.log"), DateTime.Now + " TL: " + s + "\r\n"); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         public static void Uninstall()
@@ -140,7 +140,7 @@ namespace MacDock
             if (hookSystem != IntPtr.Zero) UnhookWinEvent(hookSystem);
             if (hookObject != IntPtr.Zero) UnhookWinEvent(hookObject);
             hookSystem = hookObject = IntPtr.Zero;
-            foreach (CaptionOverlay o in overlays.Values.ToList()) { try { o.Dispose(); } catch { } }
+            foreach (CaptionOverlay o in overlays.Values.ToList()) { try { o.Dispose(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }
             overlays.Clear();
             RestoreStyles();
         }
@@ -169,7 +169,7 @@ namespace MacDock
                     else if (rest.ToLowerInvariant().StartsWith("exclude ")) excluded.Add(rest.Substring(8).Trim());
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         static void OnEvent(IntPtr hook, uint ev, IntPtr hwnd, int idObject, int idChild, uint thread, uint time)
@@ -218,7 +218,7 @@ namespace MacDock
             if (overlays.TryGetValue(hwnd, out o))
             {
                 overlays.Remove(hwnd);
-                try { o.Dispose(); } catch { }
+                try { o.Dispose(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
         }
 
@@ -303,7 +303,7 @@ namespace MacDock
 
             bool max = IsZoomed(hwnd);
             int dpi = 96;
-            try { dpi = (int)GetDpiForWindow(hwnd); } catch { }
+            try { dpi = (int)GetDpiForWindow(hwnd); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             if (dpi < 48) dpi = 96;
 
             int inset = max ? 0 : 1; // keep the 1 px DWM border visible
@@ -394,7 +394,7 @@ namespace MacDock
         public static void Write(Exception ex)
         {
             try { File.AppendAllText(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MacDock", "dock.log"), DateTime.Now + " WindowTheme: " + ex + "\r\n"); }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
     }
 
@@ -699,7 +699,7 @@ namespace MacDock
         {
             if (disposing)
             {
-                if (driver != null) { try { driver.Dispose(); } catch { } driver = null; }
+                if (driver != null) { try { driver.Dispose(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } driver = null; }
                 if (surface != null) { surface.Dispose(); surface = null; }
             }
             base.Dispose(disposing);

@@ -65,7 +65,7 @@ namespace MacDock
                         if (!names.Contains(n)) names.Add(n);
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return names;
         }
 
@@ -150,7 +150,7 @@ namespace MacDock
                     if (!string.IsNullOrWhiteSpace(d.szName) && (d.fAuthenticated != 0 || d.fConnected != 0))
                         r.Add(new BtDevice { Name = d.szName, Address = d.Address, Connected = d.fConnected != 0 });
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return r.OrderByDescending(x => x.Connected).ThenBy(x => x.Name).ToList();
         }
 
@@ -214,7 +214,7 @@ namespace MacDock
                     return true;
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return false;
         }
     }
@@ -352,7 +352,7 @@ namespace MacDock
                     list.Add(new KeyValuePair<string, string>(id, name ?? "Output device"));
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return list;
         }
 
@@ -364,7 +364,7 @@ namespace MacDock
                 for (int role = 0; role < 3; role++) policy.SetDefaultEndpoint(deviceId, role);
                 checkedAt = unchecked(Environment.TickCount - 1000);
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         // 0..1, or -1 if there is no output device.

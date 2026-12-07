@@ -136,7 +136,7 @@ namespace MacDock
             catch (Exception e)
             {
                 Program.Log("Desktop widgets file: " + e.Message);
-                try { File.Copy(FilePath, FilePath + ".damaged", true); } catch { }
+                try { File.Copy(FilePath, FilePath + ".damaged", true); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
         }
 

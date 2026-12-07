@@ -94,7 +94,7 @@ namespace MacDock
             catch (Exception ex)
             {
                 Program.Log("GENIE on the graphics card is not available: " + ex.Message);
-                try { g.Dispose(); } catch { }
+                try { g.Dispose(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 return null;
             }
         }
@@ -503,9 +503,9 @@ namespace MacDock
 
         public void Dispose()
         {
-            try { if (target != null) ((IDisposable)target).Dispose(); } catch { }
-            try { if (picture != null) ((IDisposable)picture).Dispose(); } catch { }
-            try { if (compositor != null) ((IDisposable)compositor).Dispose(); } catch { }
+            try { if (target != null) ((IDisposable)target).Dispose(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+            try { if (picture != null) ((IDisposable)picture).Dispose(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+            try { if (compositor != null) ((IDisposable)compositor).Dispose(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             compositor = null;
             if (context != IntPtr.Zero) { Marshal.Release(context); context = IntPtr.Zero; }
             if (device != IntPtr.Zero) { Marshal.Release(device); device = IntPtr.Zero; }

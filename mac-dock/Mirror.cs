@@ -44,13 +44,13 @@ namespace MacDock
                     if (!string.IsNullOrEmpty(s)) return s;
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             try
             {
                 Type cd = Rt.Winrt("Windows.Media.Casting.CastingDevice"), kinds = Rt.Winrt("Windows.Media.Casting.CastingPlaybackTypes");
                 if (cd != null && kinds != null) return (string)Rt.CallStatic(cd, "GetDeviceSelector", Enum.Parse(kinds, "Video"));
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return null;
         }
 
@@ -97,7 +97,7 @@ namespace MacDock
         static void StopLocked()
         {
             if (watcher == null) return;
-            try { Rt.Call(watcher, "Stop"); } catch { }
+            try { Rt.Call(watcher, "Stop"); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             watcher = null;
             Version++;
         }
@@ -114,7 +114,7 @@ namespace MacDock
         public static void OpenConnect()
         {
             try { Process.Start(new ProcessStartInfo("ms-settings-connectabledevices:devicediscovery") { UseShellExecute = true }); }
-            catch { try { WinUtil.Combo(WinUtil.VK_LWIN, (byte)'K'); } catch { } }
+            catch { try { WinUtil.Combo(WinUtil.VK_LWIN, (byte)'K'); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }
         }
 
         // ---- display topology -------------------------------------------------------------------------------------------

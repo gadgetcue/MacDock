@@ -171,7 +171,7 @@ namespace MacDock
         public static void Start(string target)
         {
             // ShellExecute can block the calling thread for a second or more (folder handlers, shell extensions), so it never runs on the UI thread.
-            var th = new System.Threading.Thread(() => { try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); } catch { } }) { IsBackground = true };
+            var th = new System.Threading.Thread(() => { try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }) { IsBackground = true };
             th.SetApartmentState(System.Threading.ApartmentState.STA);
             th.Start();
         }
@@ -375,7 +375,7 @@ namespace MacDock
                     }
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return null;
         }
 

@@ -64,7 +64,7 @@ namespace MacDock
         {
             if (AppInfo.Slow(folder)) { Loaded last; lock (cache) cache.TryGetValue(folder, out last); return last; } // shown as it was; Prefetch re-checks it off the UI thread
             DateTime stamp = DateTime.MinValue;
-            try { stamp = Directory.GetLastWriteTimeUtc(folder); } catch { }
+            try { stamp = Directory.GetLastWriteTimeUtc(folder); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             Loaded hit;
             lock (cache) cache.TryGetValue(folder, out hit);
             return hit != null && hit.Stamp == stamp ? hit : null;
@@ -82,7 +82,7 @@ namespace MacDock
                 {
                     DateTime stamp = DateTime.MinValue;
                     AppInfo.Probe(folder);
-                    try { stamp = Directory.GetLastWriteTimeUtc(folder); } catch { }
+                    try { stamp = Directory.GetLastWriteTimeUtc(folder); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                     Loaded old; lock (cache) cache.TryGetValue(folder, out old);
                     if (old != null && old.Stamp == stamp) return;
                     var list = new List<FanItem>();
@@ -95,12 +95,12 @@ namespace MacDock
                             .Take(MaxItems))
                             list.Add(new FanItem { Path = f.FullName, Name = f.Name, IsDir = f is DirectoryInfo });
                     }
-                    catch { }
+                    catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                     foreach (FanItem it in list) it.Icon = IconFor(it);
                     var ld = new Loaded { Stamp = stamp, List = list };
                     lock (cache) cache[folder] = ld;
                     foreach (FanItem it in list.Where(x => !x.IsDir && IsImage(x.Path)).ToList())
-                    { try { it.Thumb = MakeThumb(it.Path); } catch { } }
+                    { try { it.Thumb = MakeThumb(it.Path); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }
                     ld.ThumbsDone = true;
                 }
                 finally { lock (inflight) inflight.Remove(folder); }
@@ -185,19 +185,19 @@ namespace MacDock
         static string StyleFile { get { return AppPaths.Setting("fanstyle.txt"); } }
         public static string GetStyle()
         {
-            try { string s = File.ReadAllText(StyleFile).Trim().ToLowerInvariant(); if (s == "grid" || s == "list") return s; } catch { }
+            try { string s = File.ReadAllText(StyleFile).Trim().ToLowerInvariant(); if (s == "grid" || s == "list") return s; } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return "fan";
         }
-        public static void SetStyle(string s) { try { SettingsStore.WriteText(StyleFile, s); } catch { } }
+        public static void SetStyle(string s) { try { SettingsStore.WriteText(StyleFile, s); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }
 
         // Never blank: the shell icon, then the shell's image factory, then the generic icon for the file type (or folder), then a lettered tile.
         static Bitmap IconFor(FanItem it)
         {
             Bitmap b = null;
-            try { b = DockForm.LoadShellIcon(it.Path, 0, 0); } catch { }
+            try { b = DockForm.LoadShellIcon(it.Path, 0, 0); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             if (b != null && !ShellIcons.IsBlank(b)) return b;
             Program.Log("FAN icon fallback: " + it.Path + (b == null ? " (null)" : " (blank)"));
-            try { Bitmap f = ShellIcons.Load(it.Path, 96); if (f != null && !ShellIcons.IsBlank(f)) return f; } catch { }
+            try { Bitmap f = ShellIcons.Load(it.Path, 96); if (f != null && !ShellIcons.IsBlank(f)) return f; } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             try
             {
                 // By type only (the file itself may be unreadable, offline or a broken shortcut): .zip, .exe, folder...
@@ -205,7 +205,7 @@ namespace MacDock
                 Bitmap g = DockForm.LoadShellIcon(key, 0x10 /*SHGFI_USEFILEATTRIBUTES*/, it.IsDir ? 0x10u : 0x80u);
                 if (g != null && !ShellIcons.IsBlank(g)) return g;
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return ShellIcons.Generic(it.Name, 96);
         }
 
@@ -251,7 +251,7 @@ namespace MacDock
                             if (trimmed == null) trimmed = TrimPadding(t0); // unknown format: trim transparent padding instead
                         }
                     }
-                    catch { }
+                    catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                     Bitmap t = trimmed ?? t0;
                     try {
                     if (t != null)
@@ -265,7 +265,7 @@ namespace MacDock
                     } finally { if (trimmed != null) trimmed.Dispose(); }
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             if (IsVideo(path)) return null; // no shell frame: keep the file icon (GDI+ can't decode video)
             if (new FileInfo(path).Length > 3 * 1024 * 1024) return null;
             // Read the bytes first: GDI+ holds a process-wide lock while it pulls from a stream, so a slow or cloud-backed file read inside
@@ -300,7 +300,7 @@ namespace MacDock
                 var f = new DownloadsFan(folder, new Point(-30000, -30000), p => false, () => { });
                 IntPtr h = f.Handle; f.Draw(); f.Dispose(); FanGpu.Warm();
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         static List<string> benchFrames;
@@ -329,7 +329,7 @@ namespace MacDock
             {
                 end.Stop(); probe.Stop();
                 string r = "items=" + f.items.Count + " frames=" + f.drawN + " avg=" + (f.drawN > 0 ? f.drawSum / f.drawN : 0).ToString("0.0") + "ms max=" + f.drawMax.ToString("0.0") + "ms uiMaxGap=" + maxGap + "ms total=" + sw.ElapsedMilliseconds + "ms";
-                try { File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "scratch", "fanbench.txt"), r + Environment.NewLine + string.Join(Environment.NewLine, benchFrames.Take(60))); } catch { }
+                try { File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "scratch", "fanbench.txt"), r + Environment.NewLine + string.Join(Environment.NewLine, benchFrames.Take(60))); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 f.Close(); var bye = new System.Windows.Forms.Timer { Interval = 600 }; bye.Tick += (s2, e2) => { bye.Stop(); Application.ExitThread(); }; bye.Start();
             };
             File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "scratch", "fanshown.txt"), System.Diagnostics.Stopwatch.GetTimestamp().ToString());
@@ -442,7 +442,7 @@ namespace MacDock
                 // Dragging an item out: drop it on the Recycle Bin icon, Explorer, the desktop...
                 string path = items[pressIdx].Path;
                 pressIdx = -1; dragging = true;
-                try { DoDragDrop(new DataObject(DataFormats.FileDrop, new[] { path }), DragDropEffects.Move | DragDropEffects.Copy | DragDropEffects.Link); } catch { }
+                try { DoDragDrop(new DataObject(DataFormats.FileDrop, new[] { path }), DragDropEffects.Move | DragDropEffects.Copy | DragDropEffects.Link); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 dragging = false;
                 Close();
                 return;
@@ -561,10 +561,10 @@ namespace MacDock
                 MenuEntry.Sep(),
                 MenuEntry.Item("Open", null, () => Open(path)),
                 MenuEntry.Item("Quick Look", null, () => QuickLook.Show(path)),
-                MenuEntry.Item("Show in Folder", null, () => { ThreadPool.QueueUserWorkItem(_ => { try { System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + path + "\""); } catch { } }); }),
-                MenuEntry.Item("Copy Path", null, () => { try { Clipboard.SetText(path); } catch { } }),
+                MenuEntry.Item("Show in Folder", null, () => { ThreadPool.QueueUserWorkItem(_ => { try { System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + path + "\""); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }); }),
+                MenuEntry.Item("Copy Path", null, () => { try { Clipboard.SetText(path); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }),
                 MenuEntry.Sep(),
-                isDir ? MenuEntry.Item("Copy Name", null, () => { try { Clipboard.SetText(it.Name); } catch { } }) : MenuEntry.Item("Send with LocalSend", null, () => LocalSendPopup.Open(new[] { path })),
+                isDir ? MenuEntry.Item("Copy Name", null, () => { try { Clipboard.SetText(it.Name); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }) : MenuEntry.Item("Send with LocalSend", null, () => LocalSendPopup.Open(new[] { path })),
                 MenuEntry.Item("Move to Recycle Bin", null, () =>
                 {
                     try
@@ -572,7 +572,7 @@ namespace MacDock
                         if (isDir) Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(path, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
                         else Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(path, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
                     }
-                    catch { }
+                    catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 })
             };
             // Same frosted popup as the dock's own menu; it is shown after the fan, so it stacks above it.
@@ -583,7 +583,7 @@ namespace MacDock
             menu.Top = Math.Max(area.Top + 4, at.Y - menu.Height - 8);
             menu.Show();
             // Force the menu above the fan inside the topmost band.
-            Action raise = () => { try { if (!menu.IsDisposed && menu.IsHandleCreated) SetWindowPos(menu.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); } catch { } };
+            Action raise = () => { try { if (!menu.IsDisposed && menu.IsHandleCreated) SetWindowPos(menu.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } };
             raise();
             BeginInvoke(raise);
         }
@@ -593,7 +593,7 @@ namespace MacDock
         {
             if (CaptureOpen.FromDock(path)) return;
             // ShellExecute can block for ~1s (Explorer handshake); never run it on the UI thread or the fan's close animation and the dock freeze.
-            var t = new Thread(() => { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true }); } catch { } }) { IsBackground = true };
+            var t = new Thread(() => { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true }); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }) { IsBackground = true };
             t.SetApartmentState(ApartmentState.STA);
             t.Start();
         }
@@ -601,7 +601,7 @@ namespace MacDock
         static readonly System.Diagnostics.Stopwatch clk = System.Diagnostics.Stopwatch.StartNew();
         long t0, drawN; double drawSum, drawMax;
         static readonly bool Dbg = File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "fan.debug"));
-        static void Log(string s) { if (!Dbg) return; try { File.AppendAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "fan.log"), DateTime.Now.ToString("HH:mm:ss.fff") + " " + s + Environment.NewLine); } catch { } }
+        static void Log(string s) { if (!Dbg) return; try { File.AppendAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "fan.log"), DateTime.Now.ToString("HH:mm:ss.fff") + " " + s + Environment.NewLine); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }
         // The compositor draws the fan (FanGpu.cs); this window is then only the click mask. The processor path stays as the fallback.
         void Draw()
         { Program.Mark = "fan-draw";

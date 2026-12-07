@@ -31,7 +31,7 @@ namespace MacDock
             Task.Run(() =>
             {
                 var s = new bool?[3];
-                try { s[0] = DeviceFeed.RadioOn("WiFi"); s[1] = DeviceFeed.RadioOn("Bluetooth"); s[2] = NightLight.IsOn(); } catch { }
+                try { s[0] = DeviceFeed.RadioOn("WiFi"); s[1] = DeviceFeed.RadioOn("Bluetooth"); s[2] = NightLight.IsOn(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 try
                 {
                     BeginInvoke((Action)delegate
@@ -135,12 +135,12 @@ namespace MacDock
 
             if (!togDrag && !Audio.Writing)
             {
-                try { togVolume = Audio.Volume; togMuted = Audio.Muted; } catch { }
+                try { togVolume = Audio.Volume; togMuted = Audio.Muted; } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
             float sx = x + 3 * (d + gap) + 4 * Ds;
             var s = new RectangleF(sx, top, pill.Right - 18 - sx, d);
             var mute = new Rectangle((int)s.X, (int)s.Y, (int)d, (int)d);
-            hits.Add(new Hit { Rect = mute, Click = () => { try { Audio.Muted = !Audio.Muted; } catch { } } });
+            hits.Add(new Hit { Rect = mute, Click = () => { try { Audio.Muted = !Audio.Muted; } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } } });
             togSlider = new Rectangle((int)(s.X + d), (int)s.Y, (int)(s.Width - d), (int)d);
             float level = togMuted ? 0 : Math.Max(0, Math.Min(1, togVolume));
             var line = new RectangleF(togSlider.Left + d / 2f, s.Y + d / 2f - 3 * Ds, togSlider.Width - d, 6 * Ds);

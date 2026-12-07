@@ -245,7 +245,7 @@ namespace MacDock
         public static void Set(bool muted)
         {
             try { IVol v = Open(); Guid ctx = Guid.Empty; if (v != null) v.SetMute(muted, ref ctx); }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
     }
 

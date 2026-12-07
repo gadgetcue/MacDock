@@ -47,7 +47,7 @@ namespace MacDock
             return b;
         }
 
-        void DarkCaption() { try { int on = 1; DwmSetWindowAttribute(Handle, 20, ref on, 4); } catch { } }
+        void DarkCaption() { try { int on = 1; DwmSetWindowAttribute(Handle, 20, ref on, 4); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }
         protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); DarkCaption(); }
         protected override void Reskin() { BackColor = Dark_; if (IsHandleCreated) BeginInvoke((Action)DarkCaption); }
 

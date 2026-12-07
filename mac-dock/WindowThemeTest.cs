@@ -98,7 +98,7 @@ namespace MacDock
             WindowTheme.Perform(hwnd, 0); // red: close
             Pump(1500);
             log.AppendLine("after red: windowExists=" + IsWindow(hwnd) + " processExited=" + p.HasExited + " overlays=" + WindowTheme.OverlayCount);
-            if (!p.HasExited) { try { p.Kill(); } catch { } }
+            if (!p.HasExited) { try { p.Kill(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }
 
             WindowTheme.Uninstall();
             File.WriteAllText(Path.Combine(outDir, "result.txt"), log.ToString());

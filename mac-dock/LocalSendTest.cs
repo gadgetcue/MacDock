@@ -14,7 +14,7 @@ namespace MacDock
             Directory.CreateDirectory(AppPaths.DataDir);
             Console.SetOut(new StreamWriter(Path.Combine(AppPaths.DataDir, "ls-test.log")) { AutoFlush = true });
             string dir = Path.Combine(AppPaths.DataDir, "ls-test");
-            try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch { }
+            try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             Directory.CreateDirectory(dir);
 
             int pi = Array.FindIndex(args, x => x == "probe");

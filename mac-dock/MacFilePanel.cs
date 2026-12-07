@@ -503,7 +503,7 @@ namespace MacDock
                     string clip = Clipboard.GetText().Replace("\r", "").Replace("\n", "");
                     Typed(nameFocus && fresh ? clip : (nameFocus ? name : search) + clip);
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 return true;
             }
             return base.ProcessCmdKey(ref msg, keyData);

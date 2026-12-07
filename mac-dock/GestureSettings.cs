@@ -18,7 +18,7 @@ namespace MacDock
                     object v = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad", g[0], null);
                     if (v == null || (v is int && (int)v != 0)) on.Add(g[1]);
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
             return string.Join(" and ", on);
         }

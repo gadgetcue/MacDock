@@ -106,7 +106,7 @@ namespace MacDock
                 }
                 AppInfo.Save();
                 foreach (string t in s.Running.Keys) if (!s.Stamps.ContainsKey(t)) s.Stamps[t] = DockForm.FileStamp(t);
-                try { s.ConfigStamp = configPath != null && File.Exists(configPath) ? File.GetLastWriteTime(configPath) : DateTime.MinValue; } catch { }
+                try { s.ConfigStamp = configPath != null && File.Exists(configPath) ? File.GetLastWriteTime(configPath) : DateTime.MinValue; } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 var sb = new System.Text.StringBuilder();
                 foreach (var kv in s.Running.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
                 { sb.Append(kv.Key).Append('='); foreach (IntPtr h in kv.Value) sb.Append(h.ToInt64()).Append(','); sb.Append('|'); }
@@ -210,7 +210,7 @@ namespace MacDock
                 j.Result = b; j.Done.Set();
                 Job jj = j;
                 try { if (!ui.IsDisposed && ui.IsHandleCreated) ui.BeginInvoke((Action)(() => { bool mine; lock (queue) { Job p; mine = pending.TryGetValue(jj.Key, out p) && p == jj; if (mine) pending.Remove(jj.Key); } if (mine && jj.Result != null) Ready(jj.Key, jj.Result); })); }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
         }
     }

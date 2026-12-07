@@ -58,7 +58,7 @@ namespace MacDock
                 bool ok = true;
                 ChargeMode charge = ChargeMode.Unknown;
                 bool saverOn = false, saverLive = false;
-                try { saverLive = BatterySaver.Live; saverOn = BatterySaver.IsOn; } catch { }
+                try { saverLive = BatterySaver.Live; saverOn = BatterySaver.IsOn; } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 try
                 {
                     if (change != null) ok = change();

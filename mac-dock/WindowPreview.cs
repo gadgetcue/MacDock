@@ -161,7 +161,7 @@ namespace MacDock
             return new Rectangle(t.Cell.Right - XSize - 6, t.Cell.Top + (TitleH - XSize) / 2 + 2, XSize, XSize);
         }
 
-        static void NoPeek(IntPtr h) { try { int v = 1; DwmSetWindowAttribute(h, 12, ref v, 4); } catch { } } // DWMWA_EXCLUDED_FROM_PEEK
+        static void NoPeek(IntPtr h) { try { int v = 1; DwmSetWindowAttribute(h, 12, ref v, 4); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } } // DWMWA_EXCLUDED_FROM_PEEK
 
         delegate bool PeekEnumProc(IntPtr h, IntPtr l);
         [DllImport("user32.dll", EntryPoint = "EnumWindows")] static extern bool PeekEnumWindows(PeekEnumProc proc, IntPtr l);
@@ -184,7 +184,7 @@ namespace MacDock
                 if (w == IntPtr.Zero) DwmpActivateLivePreview(false, IntPtr.Zero, Handle, 1, IntPtr.Zero);
                 else DwmpActivateLivePreview(true, w, Handle, 1, IntPtr.Zero);
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             peeked = w;
         }
 
@@ -193,7 +193,7 @@ namespace MacDock
         {
             Tile t = tiles[i];
             SetPeek(IntPtr.Zero); peekSince = DateTime.MaxValue;
-            try { Win32.PostMessage(t.Window, WinUtil.WM_CLOSE, IntPtr.Zero, IntPtr.Zero); } catch { }
+            try { Win32.PostMessage(t.Window, WinUtil.WM_CLOSE, IntPtr.Zero, IntPtr.Zero); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             RemoveDead(i);
         }
 
@@ -214,7 +214,7 @@ namespace MacDock
                 Point c = new Point(cp.X - Bounds.Left, cp.Y - Bounds.Top);
                 for (int k = 0; k < tiles.Count; k++) if (tiles[k].Cell.Contains(c)) { hover = k; break; }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             if (backdrop != null)
             {
                 try
@@ -224,7 +224,7 @@ namespace MacDock
                         new Rectangle(Left - full.Left, Top - full.Top, Width, Height), GraphicsUnit.Pixel);
                     backdrop.Dispose(); backdrop = nb;
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
             full = Bounds;
             if (surface != null) { surface.Dispose(); surface = null; }

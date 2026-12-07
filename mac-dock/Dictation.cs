@@ -128,7 +128,7 @@ namespace MacDock
             const string key = @"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone";
             foreach (string path in new[] { key, key + @"\NonPackaged" })
                 try { using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(path)) if (k != null && (k.GetValue("Value") as string) == "Deny") return true; }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return false;
         }
 
@@ -388,7 +388,7 @@ namespace MacDock
             lock (gate) { if (closing) return; closing = true; stopping = true; e = engine; engine = null; o = online; online = null; if (whisper != null) whisper.Cancel(); }
             if (o != null) ThreadPool.QueueUserWorkItem(_ =>
             {
-                try { WinRt.Wait(o.ContinuousRecognitionSession.CancelAsync(), 4000); } catch { } // already stopped
+                try { WinRt.Wait(o.ContinuousRecognitionSession.CancelAsync(), 4000); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } // already stopped
                 try { o.Dispose(); } catch (Exception ex) { Program.Log("Dictation: " + ex.Message); }
             });
             if (e != null) ThreadPool.QueueUserWorkItem(_ => { try { e.RecognizeAsyncCancel(); e.Dispose(); } catch (Exception ex) { Program.Log("Dictation: " + ex.Message); } });

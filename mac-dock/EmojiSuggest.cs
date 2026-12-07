@@ -69,7 +69,7 @@ namespace MacDock
                 string now = token == null ? null : token.Window + token.Text + token.Caret;
                 if (now == shown) continue;
                 shown = now;
-                try { list.BeginInvoke((Action)(() => { if (mine == run) Offer(token); })); } catch { }
+                try { list.BeginInvoke((Action)(() => { if (mine == run) Offer(token); })); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
         }
 
@@ -95,7 +95,7 @@ namespace MacDock
             Guid accessible = new Guid("618736e0-3c3d-11cf-810c-00aa00389b71");
             object acc;
             AccessibleObjectFromWindow(page, 0xFFFFFFFC, ref accessible, out acc); // OBJID_CLIENT
-            try { AutomationElement.FromHandle(page).FindFirst(TreeScope.Children, Condition.TrueCondition); } catch { }
+            try { AutomationElement.FromHandle(page).FindFirst(TreeScope.Children, Condition.TrueCondition); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         // The ":word" that ends at the caret of the focused text field, or null.

@@ -403,7 +403,7 @@ namespace MacDock
             e.Graphics.Clear(Color.FromArgb(28, 30, 36));
             Bitmap small = WallpaperThumb.Image; // until the full-size one has been read
             WallpaperThumb.Want();
-            if (small != null) try { e.Graphics.DrawImage(small, ClientRectangle); } catch { }
+            if (small != null) try { e.Graphics.DrawImage(small, ClientRectangle); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         void Finish()

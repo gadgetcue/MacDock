@@ -256,7 +256,7 @@ namespace MacDock
                     }
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
 
             return found.OrderBy(r => Rank(r.Name, query)).ToList();
         }

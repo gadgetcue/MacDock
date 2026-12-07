@@ -364,7 +364,7 @@ namespace MacDock
         public static void RegSet(string path, string name, int value)
         {
             try { using (var k = Registry.CurrentUser.CreateSubKey(path)) k.SetValue(name, value, RegistryValueKind.DWord); }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
@@ -374,7 +374,7 @@ namespace MacDock
             // off the UI thread: a slow or busy top-level window must never stall Settings
             var t = new System.Threading.Thread(() =>
             {
-                try { UIntPtr r; SendMessageTimeout(new IntPtr(0xFFFF), 0x1A, UIntPtr.Zero, what, 2, 1000, out r); } catch { }
+                try { UIntPtr r; SendMessageTimeout(new IntPtr(0xFFFF), 0x1A, UIntPtr.Zero, what, 2, 1000, out r); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             });
             t.IsBackground = true; t.Start();
         }
@@ -388,7 +388,7 @@ namespace MacDock
                 int me = Process.GetCurrentProcess().Id;
                 foreach (var p in Process.GetProcessesByName("MacDock"))
                 {
-                    try { if (p.Id != me) p.Kill(); } catch { }
+                    try { if (p.Id != me) p.Kill(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                     p.Dispose();
                 }
             }
@@ -979,7 +979,7 @@ namespace MacDock
                     for (int i = 0; i < StyleValues.Length; i++) if (StyleValues[i][0] == s && StyleValues[i][1] == t) return i;
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return 0;
         }
 
@@ -1505,7 +1505,7 @@ namespace MacDock
                     }
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             inkFits[glyph] = fit;
             return fit;
         }
@@ -1806,9 +1806,9 @@ namespace MacDock
             catch (Exception ex)
             {
                 Program.Log("ShowSettings failed: " + ex);
-                try { if (instance != null && !instance.IsDisposed) instance.Dispose(); } catch { }
+                try { if (instance != null && !instance.IsDisposed) instance.Dispose(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 instance = null;
-                try { MacBox.Show("MacDock Settings could not open: " + ex.Message + "\r\nDetails are in dock.log. The dock keeps running.", "MacDock", MessageBoxButtons.OK, MessageBoxIcon.Warning); } catch { }
+                try { MacBox.Show("MacDock Settings could not open: " + ex.Message + "\r\nDetails are in dock.log. The dock keeps running.", "MacDock", MessageBoxButtons.OK, MessageBoxIcon.Warning); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
         }
 
@@ -1914,7 +1914,7 @@ namespace MacDock
             Text = "MacDock Settings";
             FormBorderStyle = FormBorderStyle.Sizable;
             MaximizeBox = true; MinimizeBox = true;
-            try { Icon = DockForm.LogoIcon(); ShowIcon = true; } catch { }
+            try { Icon = DockForm.LogoIcon(); ShowIcon = true; } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             StartPosition = FormStartPosition.CenterScreen;
             ShowInTaskbar = true;
             TopMost = false; // behave like a normal window: goes behind other apps when they are clicked
@@ -2322,7 +2322,7 @@ namespace MacDock
                 DwmSetWindowAttribute(Handle, 34, ref cap, sizeof(int)); // DWMWA_BORDER_COLOR
                 DwmSetWindowAttribute(Handle, 36, ref txt, sizeof(int)); // DWMWA_TEXT_COLOR
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         // Switches the whole window between the dark (acrylic) and light (opaque) palettes and rebuilds the page.
@@ -2765,7 +2765,7 @@ namespace MacDock
 
         void OnUi(Action a)
         {
-            try { if (IsHandleCreated && !IsDisposed) BeginInvoke(a); } catch { }
+            try { if (IsHandleCreated && !IsDisposed) BeginInvoke(a); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         // Toggle that really changes something: state == null means unavailable (shown disabled). apply runs off the UI
@@ -2783,7 +2783,7 @@ namespace MacDock
                 System.Threading.Tasks.Task.Run(() =>
                 {
                     bool ok = false;
-                    try { ok = apply(want); } catch { }
+                    try { ok = apply(want); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                     OnUi(() =>
                     {
                         if (t.IsDisposed) return;
@@ -2848,7 +2848,7 @@ namespace MacDock
             if (!watchingDisplays)
             {
                 watchingDisplays = true;
-                Action rebuild = () => { try { if (IsHandleCreated) BeginInvoke((Action)(() => { if (current == "sys-display") BuildPage(current); })); } catch { } };
+                Action rebuild = () => { try { if (IsHandleCreated) BeginInvoke((Action)(() => { if (current == "sys-display") BuildPage(current); })); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } };
                 Displays.Changed += rebuild;
                 Disposed += (s, e) => Displays.Changed -= rebuild;
             }
@@ -2937,7 +2937,7 @@ namespace MacDock
                 System.Threading.Tasks.Task.Run(() =>
                 {
                     bool ok = false;
-                    try { ok = apply(n); } catch { }
+                    try { ok = apply(n); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                     OnUi(() =>
                     {
                         if (pk.IsDisposed) return;
@@ -3320,7 +3320,7 @@ namespace MacDock
                         }
                         catch (Exception ex) { Program.Log(ex); }
                         sysReady = true; sysBusy = false;
-                        try { BeginInvoke((Action)(() => { if (current == key) BuildPage(key); })); } catch { }
+                        try { BeginInvoke((Action)(() => { if (current == key) BuildPage(key); })); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                     });
                 }
                 if (flow.Count == 0) { Note("Loading…"); Relayout(); } // never an empty page while waiting
@@ -3827,14 +3827,14 @@ namespace MacDock
                         using (var od = new MacOpenDialog { Title = "Choose an icon pack", Filter = "Zip archive (*.zip)|*.zip" })
                             if (od.ShowDialog(this) == DialogResult.OK) InstallIconPack(od.FileName);
                     });
-                    Link(c, "Open custom pack folder", null, () => { try { Directory.CreateDirectory(IconPack.CustomDir); } catch { } SetUi.OpenTarget(IconPack.CustomDir); });
+                    Link(c, "Open custom pack folder", null, () => { try { Directory.CreateDirectory(IconPack.CustomDir); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } SetUi.OpenTarget(IconPack.CustomDir); });
                     Link(c, "Remove custom pack", null, () => { IconPack.RemovePack(); IconChoice.Changed(); BuildPage("icons"); });
                     Note("One image per app, named like the app (Chrome.png).");
                     Head("macOS icon downloads");
                     c = NewCard();
                     Field(c, "macosicons.com API key", SetCfg.Get("macosicons-key"), null, true, v => SetCfg.Set("macosicons-key", v.Length == 0 ? null : v, true));
                     Link(c, "Find macOS icons for Dock apps...", null, () => IconFetcher.FindIcons(DockForm.Instance.AppsWithoutMacIcon()));
-                    Link(c, "Open icons folder", null, () => { try { Directory.CreateDirectory(AppPaths.IconsDir); } catch { } SetUi.OpenTarget(AppPaths.IconsDir); });
+                    Link(c, "Open icons folder", null, () => { try { Directory.CreateDirectory(AppPaths.IconsDir); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } SetUi.OpenTarget(AppPaths.IconsDir); });
                     break;
 
                 case "sys-personal":

@@ -565,7 +565,7 @@ namespace MacDock
             if (sent) return;
             // An elevated window, or the focus could not go back: leave it on the clipboard.
             Program.Log("Emoji could not be typed; copied instead");
-            try { Clipboard.SetText(text); } catch { }
+            try { Clipboard.SetText(text); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
     }
 }

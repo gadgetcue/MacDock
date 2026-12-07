@@ -359,7 +359,7 @@ namespace MacDock
                 panes.Remove(host);
                 hidden.Remove(host);
                 hook.ReleaseHandle();
-                try { ((IDisposable)target).Dispose(); } catch { }
+                try { ((IDisposable)target).Dispose(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 window.DestroyHandle();
             }
         }

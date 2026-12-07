@@ -98,7 +98,7 @@ namespace MacDock
                 try { answer = IslandCalc.Evaluate(q, out note); }
                 finally { IslandCalc.NoNetwork = false; }
                 if (answer != null && answer != q)
-                    rows.Add(new Row { Name = answer, Kind = "Copy", Open = () => { try { Clipboard.SetText(answer); } catch { } S.Dismiss(false); } });
+                    rows.Add(new Row { Name = answer, Kind = "Copy", Open = () => { try { Clipboard.SetText(answer); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } S.Dismiss(false); } });
                 List<KeyValuePair<string, string>> apps;
                 lock (AppDirectory.Names) apps = AppDirectory.Apps.ToList();
                 foreach (var app in apps.Where(a => a.Key.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0)

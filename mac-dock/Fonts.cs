@@ -66,7 +66,7 @@ namespace MacDock
                         }
                     }
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
             return index = map;
         }
@@ -114,7 +114,7 @@ namespace MacDock
                     if (Index().TryGetValue(key, out list)) result.AddRange(list.Where(f => File.Exists(f.File)));
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return result.OrderBy(f => f.Order).ToList();
         }
 
@@ -122,7 +122,7 @@ namespace MacDock
         {
             var all = new HashSet<string>(Index().Keys, StringComparer.OrdinalIgnoreCase);
             try { if (Directory.Exists(ImportDir)) foreach (string f in Directory.GetFiles(ImportDir)) { string n = FamilyOf(f); if (n != null) all.Add(n); } }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return all.OrderBy(s => s, StringComparer.CurrentCultureIgnoreCase).ToList();
         }
 

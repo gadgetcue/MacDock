@@ -25,7 +25,7 @@ namespace MacDock
         public static void Sheet(Form f, bool drag)
         {
             f.FormBorderStyle = FormBorderStyle.None;
-            f.HandleCreated += (o, e) => { try { int round = 2; DwmSetWindowAttribute(f.Handle, 33, ref round, 4); } catch { } };
+            f.HandleCreated += (o, e) => { try { int round = 2; DwmSetWindowAttribute(f.Handle, 33, ref round, 4); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } };
             if (drag) f.MouseDown += (o, e) => { if (e.Button == MouseButtons.Left) { ReleaseCapture(); SendMessage(f.Handle, 0xA1, (IntPtr)2, IntPtr.Zero); } };
         }
 

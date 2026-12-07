@@ -257,7 +257,7 @@ namespace MacDock
             if (!fxRead)
             {
                 fxRead = true;
-                try { if (File.Exists(FxFile)) { fx = ReadRates(File.ReadAllText(FxFile)); fxTime = File.GetLastWriteTime(FxFile); } } catch { }
+                try { if (File.Exists(FxFile)) { fx = ReadRates(File.ReadAllText(FxFile)); fxTime = File.GetLastWriteTime(FxFile); } } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
             if (MayFetch && (fx == null || (DateTime.Now - fxTime).TotalHours > 12) && (DateTime.Now - fxTried).TotalSeconds > 60)
             {

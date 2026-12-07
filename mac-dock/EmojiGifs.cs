@@ -124,7 +124,7 @@ namespace MacDock
         }
         void Post(int mine, Action act)
         {
-            try { BeginInvoke((Action)(() => { if (mine == gifRun && gifMode && !IsDisposed) act(); })); } catch { }
+            try { BeginInvoke((Action)(() => { if (mine == gifRun && gifMode && !IsDisposed) act(); })); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         void GifFetch()
@@ -157,7 +157,7 @@ namespace MacDock
                             Post(mine, () => { gifNote = "Wikimedia is busy: try again in a minute"; Redraw(); });
                             return;
                         }
-                        catch { }
+                        catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                     }
                 }
                 catch (Exception e)
@@ -269,7 +269,7 @@ namespace MacDock
                     string dir = Path.Combine(AppPaths.LogDir, "gifs");
                     Directory.CreateDirectory(dir);
                     foreach (string old in Directory.GetFiles(dir, "gif-*.gif"))
-                        if (File.GetLastWriteTime(old) < DateTime.Now.AddDays(-1)) try { File.Delete(old); } catch { }
+                        if (File.GetLastWriteTime(old) < DateTime.Now.AddDays(-1)) try { File.Delete(old); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                     string file = Path.Combine(dir, "gif-" + DateTime.Now.ToString("HHmmss-fff") + ".gif");
                     File.WriteAllBytes(file, data);
                     clip.SetFileDropList(new StringCollection { file });

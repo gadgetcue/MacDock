@@ -87,13 +87,13 @@ namespace MacDock
                     return c;
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             using (RSA rsa = RSA.Create(2048))
             {
                 var req = new CertificateRequest("CN=LocalSend User, O=LocalSend, C=US", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
                 X509Certificate2 self = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(10));
                 byte[] pfx = self.Export(X509ContentType.Pfx, "");
-                try { Directory.CreateDirectory(Path.GetDirectoryName(path)); File.WriteAllBytes(sealedPath, Seal(pfx)); } catch { }
+                try { Directory.CreateDirectory(Path.GetDirectoryName(path)); File.WriteAllBytes(sealedPath, Seal(pfx)); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 return new X509Certificate2(pfx, "", fl);
             }
         }
@@ -126,7 +126,7 @@ namespace MacDock
             string fp = Str(d, "fingerprint");
             if (string.IsNullOrEmpty(fp) || fp == Fingerprint) return;
             var p = new LsPeer { Alias = Str(d, "alias") ?? ip, Ip = ip, Fingerprint = fp, Model = Str(d, "deviceModel"), Type = Str(d, "deviceType"), Protocol = Str(d, "protocol") ?? "https" };
-            object port; if (d.TryGetValue("port", out port) && port != null) { try { p.Port = Convert.ToInt32(port); } catch { } }
+            object port; if (d.TryGetValue("port", out port) && port != null) { try { p.Port = Convert.ToInt32(port); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }
             lock (gate)
             {
                 // An announce can't downgrade a known HTTPS device to plain HTTP (that would make the next send readable to anyone).
@@ -150,8 +150,8 @@ namespace MacDock
         public void Stop()
         {
             stopped = true;
-            try { listener.Stop(); } catch { }
-            try { udp.Close(); } catch { }
+            try { listener.Stop(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+            try { udp.Close(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         // ---------- discovery ----------
@@ -163,7 +163,7 @@ namespace MacDock
             udp.Client.Bind(new IPEndPoint(IPAddress.Any, Port));
             IPAddress group = IPAddress.Parse(MulticastGroup);
             foreach (IPAddress ip in LocalIPv4())
-                try { udp.JoinMulticastGroup(group, ip); } catch { }
+                try { udp.JoinMulticastGroup(group, ip); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             new Thread(() =>
             {
                 while (!stopped)
@@ -181,7 +181,7 @@ namespace MacDock
                         if (isAnn)
                         {
                             LsPeer p; lock (gate) peers.TryGetValue(fp, out p);
-                            if (p != null) ThreadPool.QueueUserWorkItem(_ => { try { RegisterWith(p.Ip, p.Port, p.Protocol); } catch { } });
+                            if (p != null) ThreadPool.QueueUserWorkItem(_ => { try { RegisterWith(p.Ip, p.Port, p.Protocol); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } });
                         }
                     }
                     catch { if (stopped) return; Thread.Sleep(200); }
@@ -201,7 +201,7 @@ namespace MacDock
                         if (u.Address.AddressFamily == AddressFamily.InterNetwork) l.Add(u.Address);
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return l;
         }
 
@@ -220,7 +220,7 @@ namespace MacDock
                         if (Port != 53317) c.Send(msg, msg.Length, new IPEndPoint(IPAddress.Parse(MulticastGroup), Port));
                     }
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
             if (!scan) return;
             var own = LocalIPv4();
@@ -236,7 +236,7 @@ namespace MacDock
             }
             Parallel.ForEach(targets.Distinct(), new ParallelOptions { MaxDegreeOfParallelism = 64 }, t =>
             {
-                try { RegisterWith(t, 53317, "https", 700); } catch { }
+                try { RegisterWith(t, 53317, "https", 700); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             });
         }
 
@@ -459,7 +459,7 @@ namespace MacDock
                 object o = k != null ? k.GetValue("Content Type") : null;
                 if (o != null) return o.ToString();
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return "application/octet-stream";
         }
 
@@ -471,8 +471,8 @@ namespace MacDock
                 TcpClient c;
                 try { c = listener.AcceptTcpClient(); }
                 catch { if (stopped) return; continue; }
-                if (!serving.WaitOne(0)) { try { c.Close(); } catch { } continue; } // too many at once: refuse instead of queueing threads
-                ThreadPool.QueueUserWorkItem(_ => { try { Serve(c); } catch (Exception ex) { Log("serve: " + ex.Message); } finally { try { c.Close(); } catch { } serving.Release(); } });
+                if (!serving.WaitOne(0)) { try { c.Close(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } continue; } // too many at once: refuse instead of queueing threads
+                ThreadPool.QueueUserWorkItem(_ => { try { Serve(c); } catch (Exception ex) { Log("serve: " + ex.Message); } finally { try { c.Close(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } serving.Release(); } });
             }
         }
 
@@ -662,7 +662,7 @@ namespace MacDock
                 }
                 if (tooBig)
                 {
-                    try { File.Delete(part); } catch { }
+                    try { File.Delete(part); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                     Log("upload from " + rq.Remote + ": " + f.Name + " is larger than the announced " + f.Size + " bytes; dropped");
                     lock (gate) sessions.Remove(sid);
                     code = 400; body = "{\"message\":\"File larger than announced\"}"; return;
@@ -671,7 +671,7 @@ namespace MacDock
                 MarkOfTheWeb.Apply(dest, "LocalSend from " + sess.Sender + " (" + rq.Remote + ")");
                 bool all;
                 lock (gate) { sess.Saved.Add(dest); sess.Done++; all = sess.Done >= sess.Files.Count; if (all) sessions.Remove(sid); }
-                if (all && Received != null) { string[] saved = sess.Saved.ToArray(); string who = sess.Sender; ThreadPool.QueueUserWorkItem(_ => { try { Received(who, saved); } catch { } }); }
+                if (all && Received != null) { string[] saved = sess.Saved.ToArray(); string who = sess.Sender; ThreadPool.QueueUserWorkItem(_ => { try { Received(who, saved); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }); }
                 return;
             }
 
@@ -811,13 +811,13 @@ namespace MacDock
                     try
                     {
                         string dl = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "LocalSend");
-                        try { if (File.Exists(FolderFile)) { string saved = File.ReadAllText(FolderFile).Trim(); if (saved.Length > 0) dl = saved; } } catch { }
+                        try { if (File.Exists(FolderFile)) { string saved = File.ReadAllText(FolderFile).Trim(); if (saved.Length > 0) dl = saved; } } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                         // 53317 is the protocol default, but the LocalSend app (or a stale instance) may already hold it: fall back to the next free port (peers learn it from the announce).
                         LocalSendNode n = null; Exception last = null;
                         for (int port = 53317; port < 53327 && n == null; port++)
                         {
                             var cand = new LocalSendNode(port, Environment.MachineName, dl, Path.Combine(AppPaths.DataDir, "localsend.pfx"));
-                            try { cand.Start(); n = cand; } catch (Exception ex) { last = ex; try { cand.Stop(); } catch { } }
+                            try { cand.Start(); n = cand; } catch (Exception ex) { last = ex; try { cand.Stop(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }
                         }
                         if (n == null) throw last ?? new Exception("no free port");
                         n.Confirm = (who, count, summary) =>
@@ -826,9 +826,9 @@ namespace MacDock
                         n.Received = (who, paths) =>
                         {
                             Status = "Received " + paths.Length + (paths.Length == 1 ? " file" : " files") + " from " + who;
-                            try { Process.Start("explorer.exe", "/select,\"" + paths[0] + "\""); } catch { }
+                            try { Process.Start("explorer.exe", "/select,\"" + paths[0] + "\""); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                         };
-                        n.Log = s => { try { Program.Log("localsend " + s); } catch { } };
+                        n.Log = s => { try { Program.Log("localsend " + s); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } };
                         node = n;
                     }
                     catch (Exception ex) { Status = "LocalSend could not open a network port (ports 53317-53326 busy)"; Program.Log("localsend start: " + ex.Message); }
@@ -842,7 +842,7 @@ namespace MacDock
         public static bool AutoAccept
         {
             get { try { return File.Exists(AutoFile) && File.ReadAllText(AutoFile).Trim() == "1"; } catch { return false; } }
-            set { try { SettingsStore.WriteText(AutoFile, value ? "1" : "0"); } catch { } }
+            set { try { SettingsStore.WriteText(AutoFile, value ? "1" : "0"); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }
         }
 
         static string FolderFile { get { return Path.Combine(AppPaths.DataDir, "localsend-folder.txt"); } }
@@ -861,7 +861,7 @@ namespace MacDock
                     owner.Close();
                     if (r != DialogResult.OK || string.IsNullOrEmpty(dlg.SelectedPath)) return;
                     n.SaveDir = dlg.SelectedPath;
-                    try { SettingsStore.WriteText(FolderFile, dlg.SelectedPath); } catch { }
+                    try { SettingsStore.WriteText(FolderFile, dlg.SelectedPath); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                     Status = "Saving to " + dlg.SelectedPath;
                 }
             });
@@ -890,7 +890,7 @@ namespace MacDock
                             return k != null && c != null && (k.GetValue("") as string) == "Send with LocalSend" && (k.GetValue("MultiSelectModel") as string) == "Player" && (c.GetValue("") as string) == want;
                     })) return;
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             SetVerb(true);
         }
 
@@ -935,7 +935,7 @@ namespace MacDock
                 }
             }
             catch (Exception ex) { Program.Log("localsend queue: " + ex.Message); }
-            try { AllowSetForegroundWindow(-1); } catch { } // lets the running dock focus the popup
+            try { AllowSetForegroundWindow(-1); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } // lets the running dock focus the popup
             try
             {
                 EventWaitHandle wake;
@@ -983,7 +983,7 @@ namespace MacDock
             new Thread(() =>
             {
                 while (wake.WaitOne())
-                    try { ui.BeginInvoke(new Action(() => { tm.Stop(); tm.Interval = 150; tm.Start(); })); } catch { } // before the bar has a handle the timer picks it up
+                    try { ui.BeginInvoke(new Action(() => { tm.Stop(); tm.Interval = 150; tm.Start(); })); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } // before the bar has a handle the timer picks it up
             }) { IsBackground = true, Name = "ls-send" }.Start();
         }
 
@@ -1006,7 +1006,7 @@ namespace MacDock
         {
             try
             {
-                try { File.Delete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Windows\SendTo", "AirDrop (MacDock).lnk")); } catch { }
+                try { File.Delete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Windows\SendTo", "AirDrop (MacDock).lnk")); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 string exe = Path.GetFullPath(Application.ExecutablePath);
                 Type t = Type.GetTypeFromProgID("WScript.Shell");
                 dynamic sh = Activator.CreateInstance(t);

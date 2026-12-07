@@ -26,7 +26,7 @@ namespace MacDock
                 using (RegistryKey k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location"))
                     if (k != null) Location(k, list, 0);
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return Last = list.OrderByDescending(u => u.Kind == 1).ToList();
         }
 
@@ -227,13 +227,13 @@ namespace MacDock
         // Called once at startup (background): loads WinRT/WMI/Wi-Fi so the first click on Control Center is instant.
         public static void WarmControlCenter()
         {
-            Task.Run(() => { try { ControlRows(null); } catch { } });
-            Task.Run(() => { try { WifiRows(null); } catch { } });
-            Task.Run(() => { try { BluetoothRows(null); } catch { } });
-            Task.Run(() => { try { SoundDeviceRows(null); } catch { } });
+            Task.Run(() => { try { ControlRows(null); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } });
+            Task.Run(() => { try { WifiRows(null); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } });
+            Task.Run(() => { try { BluetoothRows(null); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } });
+            Task.Run(() => { try { SoundDeviceRows(null); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } });
             OutputList.Refresh(true); // sizes the expanded Sound panel
             Task.Run(() => CcFocus.Resume());
-            if (CcHas("cast")) Task.Run(() => { try { CastRows(null); } catch { } });
+            if (CcHas("cast")) Task.Run(() => { try { CastRows(null); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } });
         }
 
         // Control Center's drawing scale: the screen's, shrunk a little when the column would otherwise reach the dock.
@@ -267,7 +267,7 @@ namespace MacDock
                 if (has("wifi") || has("airplane")) st.Wifi = DeviceFeed.RadioOn("WiFi");
                 if (has("bluetooth") || has("airplane")) st.Bluetooth = DeviceFeed.RadioOn("Bluetooth");
                 if (st.Wifi == true && has("wifi"))
-                    try { WifiNetwork cur = Wifi.Scan().FirstOrDefault(n => n.Connected); if (cur != null) st.Ssid = cur.Name; } catch { }
+                    try { WifiNetwork cur = Wifi.Scan().FirstOrDefault(n => n.Connected); if (cur != null) st.Ssid = cur.Name; } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 brightness = Brightness.GetInternal();
                 Displays.WaitList(1500);
                 if (has("cast")) castSeen = Tuple.Create(Mirror.ConnectedName(), Mirror.Mode());

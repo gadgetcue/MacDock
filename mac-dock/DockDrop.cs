@@ -112,7 +112,7 @@ namespace MacDock
                         Run(op, files, folder);
                     }
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 if (done != null) done();
             });
             t.SetApartmentState(ApartmentState.STA);

@@ -97,7 +97,7 @@ namespace MacDock
                         lock (cameras) cameras[link.ToString()] = pids;
                     }
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 return 0;
             }
         }
@@ -113,7 +113,7 @@ namespace MacDock
                 if (callback != null) return;
                 callback = new Callback();
                 try { MFStartup(0x00020070, 1); if (MFCreateSensorActivityMonitor(callback, out monitor) == 0) monitor.Start(); }
-                catch { } // older Windows: the ConsentStore scan still works there
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } // older Windows: the ConsentStore scan still works there
             }
         }
 
@@ -141,7 +141,7 @@ namespace MacDock
                     }
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             StartCamera();
             var streaming = new List<uint>();
             lock (cameras) foreach (var pids in cameras.Values) streaming.AddRange(pids);

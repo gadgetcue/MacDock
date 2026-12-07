@@ -50,11 +50,11 @@ namespace MacDock
                 try
                 {
                     timer = new Timer { Interval = 350 };
-                    timer.Tick += delegate { try { Tick(); } catch { } };
+                    timer.Tick += delegate { try { Tick(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } };
                     timer.Start();
                     Application.Run();
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             });
             worker.IsBackground = true; worker.Name = "DockClamp"; worker.Start();
         }

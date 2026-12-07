@@ -74,7 +74,7 @@ namespace MacDock
                     if (!byScreen.TryGetValue(s.DeviceName, out l)) byScreen[s.DeviceName] = l = new List<KeyValuePair<IntPtr, Rectangle>>();
                     l.Add(new KeyValuePair<IntPtr, Rectangle>(h, b));
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
             foreach (var kv in byScreen)
             {

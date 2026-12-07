@@ -99,8 +99,8 @@ namespace MacDock
             ClientSize = new Size(I(BaseW), I(BaseH));
             Location = new Point(wa.X + (wa.Width - Width) / 2, wa.Y + Math.Max(0, (wa.Height - Height) / 2));
             if (forceScale <= 0) backdrop = Behind(new Rectangle(Location, Size));
-            try { Icon = DockForm.LogoIcon(); } catch { }
-            try { logo = DockForm.Logo(); } catch { }
+            try { Icon = DockForm.LogoIcon(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+            try { logo = DockForm.Logo(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             KeyPreview = true;
             KeyDown += (a, e) =>
             {
@@ -205,7 +205,7 @@ namespace MacDock
         {
             base.OnHandleCreated(e);
             if (driver == null) driver = new VsyncDriver(this, Step);
-            try { int round = 2; DwmSetWindowAttribute(Handle, 33, ref round, 4); } catch { } // rounded corners and shadow
+            try { int round = 2; DwmSetWindowAttribute(Handle, 33, ref round, 4); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } // rounded corners and shadow
         }
 
         // The title area drags the window, except on the close button.

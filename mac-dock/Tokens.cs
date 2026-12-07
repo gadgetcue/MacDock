@@ -37,7 +37,7 @@ namespace MacDock
         public static void Refresh()
         {
             bool on = true;
-            try { if (SystemParametersInfo(0x1042, 0, ref on, 0)) Reduced = !on; } catch { }
+            try { if (SystemParametersInfo(0x1042, 0, ref on, 0)) Reduced = !on; } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             if (PcGame.Quiet) Reduced = true; // a game is being boosted
         }
     }

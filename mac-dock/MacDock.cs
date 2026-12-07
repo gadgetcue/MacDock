@@ -128,7 +128,7 @@ namespace MacDock
         {
             for (int i = 0; i < 25; i++)
             {
-                try { System.Threading.Mutex.OpenExisting("MacDockSingleInstance").Dispose(); return true; } catch { }
+                try { System.Threading.Mutex.OpenExisting("MacDockSingleInstance").Dispose(); return true; } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 System.Threading.Thread.Sleep(200);
             }
             return false;
@@ -203,7 +203,7 @@ namespace MacDock
             // "MacDock.exe --quit" asks the running instance to exit for good (used for rebuilds).
             if (args.Any(a => a.Equals("--quit", StringComparison.OrdinalIgnoreCase) || a.Equals("/quit", StringComparison.OrdinalIgnoreCase)))
             {
-                try { System.Threading.EventWaitHandle.OpenExisting("MacDockQuitEvent").Set(); } catch { }
+                try { System.Threading.EventWaitHandle.OpenExisting("MacDockQuitEvent").Set(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 return;
             }
 
@@ -247,19 +247,19 @@ namespace MacDock
                     if (!created) { Log("RELAUNCH gave up: previous instance still holds the lock after 30 s"); TaskbarControl.ForceRestore(); }
                 }
                 if (!created) return;
-                try { DisableProcessWindowsGhosting(); } catch { } // a busy UI thread must never get a "Not responding" ghost that Windows (or a click) can end
+                try { DisableProcessWindowsGhosting(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } // a busy UI thread must never get a "Not responding" ghost that Windows (or a click) can end
                 Application.EnableVisualStyles();
                 Log("START pid=" + Process.GetCurrentProcess().Id + " parent=" + ParentName() + " args=" + string.Join(" ", args));
                 AppDomain.CurrentDomain.ProcessExit += (s, e) => { Log("EXIT (ProcessExit) QuitRequested=" + QuitRequested + " " + Environment.StackTrace); RunHealth.CleanExit(); StageManager.RestoreOnExit(); TaskbarControl.Restore(); };
                 RunHealth.Start();
                 SettingsStore.Start(); // protect damaged settings and back the others up before anything reads them
-                AppDomain.CurrentDomain.UnhandledException += (s, e) => Log("UNHANDLED (terminating=" + e.IsTerminating + ") " + e.ExceptionObject);
+                AppDomain.CurrentDomain.UnhandledException += (s, e) => DockLog.Error("UNHANDLED (terminating=" + e.IsTerminating + ") " + e.ExceptionObject);
                 System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (s, e) => Log("UNOBSERVED " + e.Exception);
                 Microsoft.Win32.SystemEvents.SessionEnding += (s, e) => Log("SessionEnding reason=" + e.Reason);
 System.Threading.ThreadPool.QueueUserWorkItem(_ => { try { var sw = Stopwatch.StartNew(); var df = Control.DefaultFont; Log("DefaultFont warmed in " + sw.ElapsedMilliseconds + " ms"); } catch (Exception ex) { Log(ex); } }); Program.T("main-enter"); Styles.Load(); Theme.Refresh(); Program.T("theme");
                 Motion.Refresh();
                 Wallpapers.Sync();
-try { Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.AboveNormal; } catch { } // stay responsive while builds load the PC
+try { Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.AboveNormal; } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } // stay responsive while builds load the PC
             System.Threading.Thread.CurrentThread.Priority = System.Threading.ThreadPriority.AboveNormal; // the UI thread draws every animation frame: a busy PC or our own background work must not delay one
             try { RegisterApplicationRestart("--wait", 4 | 8); } catch (Exception ex) { Log(ex); } // not after Windows updates or reboots
             // Keep up to 150 MB resident (hard minimum, soft maximum) so builds cannot page the dock out to disk.
@@ -274,15 +274,15 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
                 {
                     quitEvt.WaitOne();
                     QuitRequested = true;
-                    try { dock.BeginInvoke((Action)(() => Application.Exit())); } catch { }
+                    try { dock.BeginInvoke((Action)(() => Application.Exit())); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 }) { IsBackground = true }.Start();
                 var bar = new TopBar();
                 var island = new IslandForm();
                 var spotlight = new Spotlight();
-                try { Icon logo = DockForm.LogoIcon(); dock.Icon = logo; bar.Icon = logo; island.Icon = logo; } catch { }
+                try { Icon logo = DockForm.LogoIcon(); dock.Icon = logo; bar.Icon = logo; island.Icon = logo; } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
 
                 IslandForm.Enabled = SetCfg.GetBool("island", true);
-                IslandForm.EnabledChanged += () => { try { island.BeginInvoke((Action)(() => island.ApplyEnabled())); } catch { } };
+                IslandForm.EnabledChanged += () => { try { island.BeginInvoke((Action)(() => island.ApplyEnabled())); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } };
                 bar.BellClicked += island.TogglePanel;
                 bar.PopupOpening += island.ClosePanel;
                 bar.SearchClicked += spotlight.Toggle;
@@ -359,7 +359,7 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
                     { var obT = new Timer { Interval = 2500 }; obT.Tick += (s4, e4) => { obT.Stop(); obT.Dispose(); OnboardingForm.ShowIfFirstRun(); }; obT.Start(); } // first-run tour, after the dock is up
                     foreach (int ms in new[] { 1500, 3000, 4500, 6000, 8000, 10000, 13000, 16000, 20000, 25000, 30000 }) { var st = new Timer { Interval = ms }; st.Tick += (s2, e2) => { ((Timer)s2).Stop(); MemTrim.Now(true); }; st.Start(); startupTrims.Add(st); }
                     AppDomain.CurrentDomain.UnhandledException += (s, e) => { if (!QuitRequested) Relaunch(); };
- T("run-loop"); RecHotkey.Apply(); CaptureKeys.Apply(); EmojiKeys.Apply(); EmojiSuggest.Apply(); Application.Run(dock);
+ T("run-loop"); RecHotkey.Apply(); CaptureKeys.Apply(); EmojiKeys.Apply(); EmojiSuggest.Apply(); Application.Run(dock); DockLog.Flush();
                 }
                 catch (Exception ex) { Program.Log(ex); }
                 finally
@@ -380,7 +380,7 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
         // Errors go to %LOCALAPPDATA%\MacDock\dock.log instead of a modal dialog.
         // UI-thread stall detector: a background thread posts a ping to the UI thread every 500 ms; if the answer takes >1.2 s it logs "UI STALL" with the duration and the hottest threads' CPU.
         [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
-        static Dictionary<int, double> ThreadCpu() { var d = new Dictionary<int, double>(); try { foreach (ProcessThread t in Process.GetCurrentProcess().Threads) try { d[t.Id] = t.TotalProcessorTime.TotalMilliseconds; } catch { } } catch { } return d; }
+        static Dictionary<int, double> ThreadCpu() { var d = new Dictionary<int, double>(); try { foreach (ProcessThread t in Process.GetCurrentProcess().Threads) try { d[t.Id] = t.TotalProcessorTime.TotalMilliseconds; } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } return d; }
         static string ThreadDelta(Dictionary<int, double> a, int uiId)
         {
             var b = ThreadCpu(); var l = new List<string>();
@@ -406,7 +406,7 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
                     uiThread.Suspend();
                     suspended.Set();
                     try { text = new StackTrace(uiThread, false).ToString(); }
-                    finally { try { uiThread.Resume(); } catch { } }
+                    finally { try { uiThread.Resume(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }
                 }
                 catch (Exception ex) { text = "unavailable: " + ex.Message; }
                 done.Set();
@@ -416,7 +416,7 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
             // The 1 s allowance starts once the thread is really suspended: a Resume sent before the walker's Suspend (a slow
             // thread start under load) would leave the UI thread suspended for good.
             if (!suspended.Wait(5000) && !done.IsSet) { Log("UI STALL stack: walker did not start"); return; }
-            if (!done.Wait(1000)) try { uiThread.Resume(); } catch { }
+            if (!done.Wait(1000)) try { uiThread.Resume(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 #pragma warning restore 618
         internal static void StartStallWatch(Form ui)
@@ -445,12 +445,12 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
                             if (sent - pong > 2000 && dumpedStall != stallStart && (lastDump == 0 || sent - lastDump > 10000)) { dumpedStall = stallStart; lastDump = sent; DumpUiStack(uiThread); }
                             string mk = Mark ?? ""; int c; seen.TryGetValue(mk, out c); seen[mk] = c + 1;
                             // Frozen for a full minute: restart cleanly instead of leaving a dead dock and bar on screen.
-                            if (sent - pong > 60000 && !QuitRequested) { Log("UI HUNG 60 s at mark=" + mk + ": restarting"); Relaunch(); try { TaskbarControl.Restore(); } catch { } Process.GetCurrentProcess().Kill(); } if (c == 0 && seen.Count > 1) Log("UI STALL still stuck, now at mark=" + mk);
+                            if (sent - pong > 60000 && !QuitRequested) { Log("UI HUNG 60 s at mark=" + mk + ": restarting"); Relaunch(); try { TaskbarControl.Restore(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } DockLog.Flush(); Process.GetCurrentProcess().Kill(); } if (c == 0 && seen.Count > 1) Log("UI STALL still stuck, now at mark=" + mk);
                         }
                         else if (logged) { logged = false; Log("UI STALL end after ~" + (sent - stallStart) + " ms; page faults " + unchecked(PageFaults() - faults0) + "; cpu: " + ThreadDelta(cpu0, uiId) + "; where: " + string.Join(", ", seen.OrderByDescending(k => k.Value).Take(4).Select(k => k.Key + " x" + k.Value).ToArray())); }
                         ui.BeginInvoke((Action)(() => { long now = Environment.TickCount; if (logged && now - lastPong > 0) { } lastPong = now; }));
                     }
-                    catch { }
+                    catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 }
             });
             t.IsBackground = true; t.Name = "StallWatch"; t.Priority = System.Threading.ThreadPriority.AboveNormal; t.Start();
@@ -474,7 +474,7 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
                         answered.Wait(60000);
                         if (sw.ElapsedMilliseconds < 55000) Log("UI SLOW " + sw.ElapsedMilliseconds + " ms mark=" + mark);
                     }
-                    catch { }
+                    catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 }
             });
             w.IsBackground = true; w.Name = "UiWatchdog"; w.Start();
@@ -482,22 +482,10 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
 
         internal static volatile string Mark = ""; // breadcrumb: where the UI thread last announced itself; the stall detector prints it
         internal static void Slow(string what, Stopwatch sw) { if (sw.ElapsedMilliseconds >= 150) Log("SLOW " + what + " " + sw.ElapsedMilliseconds + " ms"); }
-        internal static void T(string what) { try { var p = Process.GetCurrentProcess(); Log("T " + what + " wall=" + (int)(DateTime.Now - p.StartTime).TotalMilliseconds + " cpu=" + (int)p.TotalProcessorTime.TotalMilliseconds); } catch { } }
-        internal static void Log(string message)
-        {
-            Log(new Exception(message));
-        }
-
-        internal static void Log(Exception ex)
-        {
-            try
-            {
-                string dir = AppPaths.LogDir;
-                Directory.CreateDirectory(dir);
-                File.AppendAllText(Path.Combine(dir, "dock.log"), DateTime.Now + " " + ex + Environment.NewLine);
-            }
-            catch { }
-        }
+        internal static void T(string what) { try { var p = Process.GetCurrentProcess(); Log("T " + what + " wall=" + (int)(DateTime.Now - p.StartTime).TotalMilliseconds + " cpu=" + (int)p.TotalProcessorTime.TotalMilliseconds); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }
+        // See DockLog: levels, a background writer and rotation. Exceptions are written at once.
+        internal static void Log(string message) { DockLog.Info(message); }
+        internal static void Log(Exception ex) { DockLog.Error(ex); }
     }
 
     // Leaves evidence when the dock dies without logging: a marker that only a clean exit removes, and memory readings.
@@ -521,7 +509,7 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
             try { Check(true); timer = new System.Threading.Timer(_ => Check(false), null, 60000, 60000); } catch (Exception ex) { Program.Log(ex); }
         }
 
-        public static void CleanExit() { try { File.Delete(Flag); } catch { } }
+        public static void CleanExit() { try { File.Delete(Flag); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }
 
         static void Check(bool startup)
         {
@@ -587,8 +575,8 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
                 APPBARDATA get = NewData(tray);
                 previousState = (uint)(ulong)SHAppBarMessage(ABM_GETSTATE, ref get);
                 // A previous instance handed the hidden taskbar over: its saved state is the user's real one (the live one is our auto-hide).
-                try { uint sv; if (File.Exists(StatePath()) && uint.TryParse(File.ReadAllText(StatePath()).Trim(), out sv)) previousState = sv; } catch { }
-                try { File.WriteAllText(StatePath(), previousState.ToString()); } catch { } // survives a kill, so /restore puts the user's real state back
+                try { uint sv; if (File.Exists(StatePath()) && uint.TryParse(File.ReadAllText(StatePath()).Trim(), out sv)) previousState = sv; } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+                try { File.WriteAllText(StatePath(), previousState.ToString()); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } // survives a kill, so /restore puts the user's real state back
                 APPBARDATA set = NewData(tray);
                 set.lParam = (IntPtr)(previousState | ABS_AUTOHIDE);
                 SHAppBarMessage(ABM_SETSTATE, ref set);
@@ -633,7 +621,7 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
                 // Nudge Explorer to re-read taskbar settings and relayout (pins can stay blank after SW_HIDE otherwise)
                 IntPtr res;
                 SendMessageTimeout((IntPtr)0xFFFF, 0x1A, IntPtr.Zero, "TraySettings", 2, 500, out res);
-                try { File.Delete(StatePath()); } catch { }
+                try { File.Delete(StatePath()); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
         }
 
@@ -643,7 +631,7 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
         public static void ForceRestore()
         {
             previousState = ABS_ALWAYSONTOP;
-            try { uint v; if (uint.TryParse(File.ReadAllText(StatePath()).Trim(), out v)) previousState = v; } catch { }
+            try { uint v; if (uint.TryParse(File.ReadAllText(StatePath()).Trim(), out v)) previousState = v; } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             hidden = true;
             Restore();
         }
@@ -934,7 +922,7 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
                 string name = System.IO.Path.GetFileName(exe);
                 foreach (string a in hideApps) if (string.Equals(a, name, StringComparison.OrdinalIgnoreCase)) return true;
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return false;
         }
         const double HideOmega = 22, HideZeta = 1.0;
@@ -1038,7 +1026,7 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
                 dockReservedHeight = h;
                 DockClamp.Top = screen.Bottom - h; DockClamp.Monitor = screen; DockClamp.Start(); // backstop for apps that ignore the work area
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         void ReleaseBottom()
@@ -1068,7 +1056,7 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
                     else if (kv[0].Trim() == "magnify") MaxScale = Math.Max(1.0, Math.Min(2.2, v));
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         // The display the dock lives on: docksize.txt "monitor=<Screen.DeviceName>" (e.g. \.\DISPLAY2), else the primary one.
@@ -1083,7 +1071,7 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
                     if (!string.IsNullOrEmpty(DockMonitor))
                         foreach (Screen s in Screen.AllScreens) if (string.Equals(s.DeviceName, DockMonitor, StringComparison.OrdinalIgnoreCase)) return s;
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 return Screen.PrimaryScreen;
             }
         }
@@ -1098,7 +1086,7 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
         {
             BaseSize = Math.Max(28, Math.Min(88, size));
             MaxScale = Math.Max(1.0, Math.Min(2.2, magnify));
-            try { SettingsStore.WriteText(SizeFile, "size=" + BaseSize + "\nmagnify=" + MaxScale.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\n"); } catch { }
+            try { SettingsStore.WriteText(SizeFile, "size=" + BaseSize + "\nmagnify=" + MaxScale.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\n"); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             Program.Mark = "Activate:closing-preview"; if (preview != null) preview.Close(); Program.Mark = "Activate:preview-closed";
             bool bigger = FitIconSource();
             FitCanvas();
@@ -1110,7 +1098,7 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
         public DockForm()
         {
             Program.T("ctor-enter"); Instance = this;
-            AppInfo.Changed = () => { try { if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)RebuildSoon); } catch { } };
+            AppInfo.Changed = () => { try { if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)RebuildSoon); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } };
             LoadSize(); Program.T("loadsize");
             ReadDockSwitches(); Program.T("switches");
             Genie.Install(); Program.T("genie"); // the minimize / restore effect watches for windows being minimized and restored
@@ -1155,7 +1143,7 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
         Point kbCursor;
 
         // Ctrl+Alt+Shift+D puts the keyboard on the dock: Left/Right/Home/End move, Enter opens, Menu key opens the context menu, Esc leaves.
-        void RegisterToggleKey() { try { RegisterHotKey(Handle, HK_TOGGLE, 0x2 | 0x1 | 0x4 | 0x4000, 0x44); } catch { } } // MOD_CONTROL|MOD_ALT|MOD_NOREPEAT, D
+        void RegisterToggleKey() { try { RegisterHotKey(Handle, HK_TOGGLE, 0x2 | 0x1 | 0x4 | 0x4000, 0x44); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } } // MOD_CONTROL|MOD_ALT|MOD_NOREPEAT, D
 
         void KbEnter()
         {
@@ -1165,7 +1153,7 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
             kbIndex = Math.Max(0, items.FindIndex(i => i.Handles.Count > 0 && false));
             uint[] keys = { 0x25, 0x27, 0x0D, 0x1B, 0x24, 0x23, 0x5D };
             int[] ids = { HK_LEFT, HK_RIGHT, HK_ENTER, HK_ESC, HK_HOME, HK_END, HK_MENU };
-            for (int i = 0; i < keys.Length; i++) try { RegisterHotKey(Handle, ids[i], 0x4000, keys[i]); } catch { }
+            for (int i = 0; i < keys.Length; i++) try { RegisterHotKey(Handle, ids[i], 0x4000, keys[i]); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             if (!animTimer.Enabled) animTimer.Start();
             animTimer.Interval = 16;
         }
@@ -1174,7 +1162,7 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
         {
             if (kbIndex < 0) return;
             kbIndex = -1;
-            foreach (int id in new[] { HK_LEFT, HK_RIGHT, HK_ENTER, HK_ESC, HK_HOME, HK_END, HK_MENU }) try { UnregisterHotKey(Handle, id); } catch { }
+            foreach (int id in new[] { HK_LEFT, HK_RIGHT, HK_ENTER, HK_ESC, HK_HOME, HK_END, HK_MENU }) try { UnregisterHotKey(Handle, id); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         void KbKey(int id)
@@ -1257,7 +1245,7 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
         {
             if (m.Msg == 0x02E0) // WM_DPICHANGED: the window is laid out by FitCanvas, not by the suggested rectangle
             {
-                try { VsyncDriver.DisplaysChanged(); FitCanvas(); Redraw(); } catch { }
+                try { VsyncDriver.DisplaysChanged(); FitCanvas(); Redraw(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 return;
             }
             if (m.Msg == 0x0312) { int id = m.WParam.ToInt32(); if (id == HK_TOGGLE) { if (kbIndex >= 0) KbExit(); else KbEnter(); } else KbKey(id); return; }
@@ -2238,7 +2226,7 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
 
 Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.AddEntryItems", swp);
             var fans = list.Where(fi => fi.Kind == Kind.Folder).Select(fi => Environment.ExpandEnvironmentVariables(fi.Target)).ToList();
-            if (fans.Count > 0) System.Threading.ThreadPool.QueueUserWorkItem(_ => { foreach (string f in fans) try { DownloadsFan.Prefetch(f); } catch { } }); // warm the fan caches (its folder stamp check is disk I/O)
+            if (fans.Count > 0) System.Threading.ThreadPool.QueueUserWorkItem(_ => { foreach (string f in fans) try { DownloadsFan.Prefetch(f); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }); // warm the fan caches (its folder stamp check is disk I/O)
             if (hoverIndex >= items.Count) hoverIndex = -1;
             refreshTimer.Interval = items.Any(i => i.LaunchStart != DateTime.MinValue || i.FocusUntil != DateTime.MinValue) ? 500 : 2000;
             FitCanvas();
@@ -2350,7 +2338,7 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
                     using (var s = new System.Management.ManagementObjectSearcher("SELECT CommandLine FROM Win32_Process WHERE ProcessId=" + pid))
                         foreach (System.Management.ManagementObject o in s.Get()) { r = (o["CommandLine"] as string) ?? ""; break; }
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 lock (CmdCache) { CmdCache[pid] = r; CmdPending.Remove(pid); }
             });
             return "";
@@ -2390,7 +2378,7 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
                             if (scanned != null) break;
                         }
                     }
-                    catch { }
+                    catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                     lock (AppLnkCache) { AppLnkCache[name] = scanned; AppLnkPending.Remove(name); }
                 });
                 return null;
@@ -2507,7 +2495,7 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
                             if (listed != null && target.IndexOf("WindowsApps", StringComparison.OrdinalIgnoreCase) >= 0) return listed.Value.Key;
                             if (!string.IsNullOrWhiteSpace(description)) return description.Trim();
                         }
-                        catch { }
+                        catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                     }
                     return Path.GetFileNameWithoutExtension(target);
             }
@@ -2810,7 +2798,7 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
                 }
                 SettingsStore.WriteLines(configPath, lines);
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             LoadConfig();
             RebuildItems();
         }
@@ -2827,7 +2815,7 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
                 lines.Insert(i + 1, "===");
                 SettingsStore.WriteLines(configPath, lines);
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             LoadConfig();
             RebuildItems();
         }
@@ -2846,7 +2834,7 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
                 }
                 SettingsStore.WriteLines(configPath, lines);
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             LoadConfig();
             RebuildItems();
         }
@@ -2863,7 +2851,7 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
                     SettingsStore.WriteLines(configPath, lines);
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             LoadConfig();
             RebuildItems();
         }
@@ -3181,7 +3169,7 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
             foreach (IntPtr h in it.Handles.ToList())
             {
                 try { Win32.PostMessage(h, WinUtil.WM_CLOSE, IntPtr.Zero, IntPtr.Zero); }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
         }
 
@@ -3206,10 +3194,10 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
                     string exeName = Path.GetFileNameWithoutExtension(it.Target);
                     foreach (var p in Process.GetProcessesByName(exeName))
                     {
-                        try { if (!p.ProcessName.Equals("MacDock", StringComparison.OrdinalIgnoreCase)) pids.Add((uint)p.Id); } catch { }
+                        try { if (!p.ProcessName.Equals("MacDock", StringComparison.OrdinalIgnoreCase)) pids.Add((uint)p.Id); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                     }
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
 
             pids.Remove((uint)Process.GetCurrentProcess().Id); // force quit must never take the dock down with it
@@ -3423,7 +3411,7 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
 
         internal static long FileStamp(string path)
         {
-            try { AppInfo.Probe(path); if (!string.IsNullOrEmpty(path) && path.Length > 2 && path[1] == ':' && File.Exists(path)) return File.GetLastWriteTimeUtc(path).Ticks; } catch { }
+            try { AppInfo.Probe(path); if (!string.IsNullOrEmpty(path) && path.Length > 2 && path[1] == ':' && File.Exists(path)) return File.GetLastWriteTimeUtc(path).Ticks; } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return 0;
         }
 
@@ -3489,7 +3477,7 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
         {
             if (it.Target == ActivityTarget) return Tile(ActivityIcon.Render(256));
             if (it.Target != null && MacWindow.NameOf(it.Target) != null) return IconPack.ForName(MacWindow.NameOf(it.Target)) ?? Tile(MacWindow.IconOf(it.Target));
-            if (it.Target == UacTarget) { try { return Tile(SystemIcons.Shield.ToBitmap()); } catch { } }
+            if (it.Target == UacTarget) { try { return Tile(SystemIcons.Shield.ToBitmap()); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }
             if (it.Kind == Kind.App)
             {
                 Bitmap cust = IconChoice.Custom(it.Target, it.Label);
@@ -3584,7 +3572,7 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
                     }
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return null;
         }
 
@@ -3610,7 +3598,7 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
         static Bitmap TrashIcon(bool full)
         {
             try { return TrashArt.Draw(IconSource, full, !Theme.Light); }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             try
             {
                 int idx = RecycleBin.IconIndex(full);
@@ -3630,7 +3618,7 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
                     }
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return Logo();
         }
 
@@ -3758,13 +3746,13 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
                 if (PrivateExtractIcons(Application.ExecutablePath, 0, px, px, h, id, 1, 0) == 1 && h[0] != IntPtr.Zero)
                     using (Icon tmp = Icon.FromHandle(h[0])) { Icon c = (Icon)tmp.Clone(); DestroyIcon(h[0]); return c; }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return null;
         }
         internal static Icon LogoIcon()
         {
             Icon i = LogoSized(48); if (i != null) return i;
-            try { i = Icon.ExtractAssociatedIcon(Application.ExecutablePath); if (i != null) return i; } catch { }
+            try { i = Icon.ExtractAssociatedIcon(Application.ExecutablePath); if (i != null) return i; } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return SystemIcons.Application;
         }
         internal static Bitmap Logo()
@@ -4127,7 +4115,7 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
                     int n = sb.Capacity;
                     if (NativeMethods.QueryFullProcessImageName(h, 0, sb, ref n)) return sb.ToString();
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 finally { NativeMethods.CloseHandle(h); }
             }
             try

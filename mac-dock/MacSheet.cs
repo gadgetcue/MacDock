@@ -114,8 +114,8 @@ namespace MacDock
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            try { int off = 1; DwmSetWindowAttribute(Handle, 3, ref off, 4); } catch { }
-            try { int round = 2; DwmSetWindowAttribute(Handle, 33, ref round, 4); } catch { }
+            try { int off = 1; DwmSetWindowAttribute(Handle, 3, ref off, 4); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+            try { int round = 2; DwmSetWindowAttribute(Handle, 33, ref round, 4); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         protected override void OnShown(EventArgs e)

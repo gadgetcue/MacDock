@@ -96,7 +96,7 @@ namespace MacDock
                     if (IsIconic(hwnd)) Save(hwnd);
                     if (!quiet) { var d = DockForm.Instance; if (d != null && d.IsHandleCreated) d.BeginInvoke((Action)d.RebuildSoon); }
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             });
         }
 
@@ -121,7 +121,7 @@ namespace MacDock
                 lastFg = fg; lastAt = now;
                 Capture(fg, true);
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         // Windows gives no picture of a window that is already minimized, so every open window without one is snapshotted
@@ -154,7 +154,7 @@ namespace MacDock
                     lock (shots) { Bitmap s; if (!shots.TryGetValue(h, out s)) return; copy = new Bitmap(s); }
                     using (copy) { Directory.CreateDirectory(cache); copy.Save(CacheFile(h), ImageFormat.Png); }
                 }
-                catch { } // a cache only
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } // a cache only
             });
         }
 
@@ -193,7 +193,7 @@ namespace MacDock
                         if (File.GetLastWriteTimeUtc(f) < boot || !long.TryParse(Path.GetFileName(f).Split('_')[0], out h) || !IsWindow(new IntPtr(h))) File.Delete(f);
                     }
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             });
         }
 
@@ -313,7 +313,7 @@ namespace MacDock
                     if (!IsWindow(h))
                     {
                         shots[h].Dispose(); shots.Remove(h); composed.Remove(h); tried.Remove(h);
-                        try { if (Directory.Exists(cache)) foreach (string f in Directory.GetFiles(cache, h.ToInt64() + "_*.png")) File.Delete(f); } catch { }
+                        try { if (Directory.Exists(cache)) foreach (string f in Directory.GetFiles(cache, h.ToInt64() + "_*.png")) File.Delete(f); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                     }
         }
         [DllImport("kernel32.dll")] static extern ulong GetTickCount64();

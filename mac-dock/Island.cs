@@ -112,7 +112,7 @@ namespace MacDock
         {
             IslandForm f = live;
             if (f == null || !f.IsHandleCreated || f.IsDisposed) return;
-            try { f.BeginInvoke((Action)(() => { f.Reposition(); f.Redraw(); f.Wake(); })); } catch { }
+            try { f.BeginInvoke((Action)(() => { f.Reposition(); f.Redraw(); f.Wake(); })); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         // User toggle (Settings > Menu Bar & Island, "@island on|off"). Off hides the pill and stops its timer; the vsync thread just idles.
@@ -184,7 +184,7 @@ namespace MacDock
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            try { SyncClipListener(); ClipSweep(); Application.ApplicationExit += (s, a) => ClipSweep(); SetCfg.Saved += k => { if (k == "island-clipboard") try { BeginInvoke((Action)SyncClipListener); } catch { } }; } catch { }
+            try { SyncClipListener(); ClipSweep(); Application.ApplicationExit += (s, a) => ClipSweep(); SetCfg.Saved += k => { if (k == "island-clipboard") try { BeginInvoke((Action)SyncClipListener); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }; } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             // Warm up fonts, JIT and icon cache with an off-screen panel frame so the first hover doesn't hitch.
             try
             {
@@ -1245,7 +1245,7 @@ namespace MacDock
                     if ((protocol || Uri.IsWellFormedUriString(n.Launch, UriKind.Absolute)) && Pwa.IsSafeLink(n.Launch, out link))
                     {
                         try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(link.AbsoluteUri) { UseShellExecute = true }); return true; }
-                        catch { }
+                        catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                     }
                     else if (!protocol)
                     {

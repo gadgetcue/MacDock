@@ -43,7 +43,7 @@ namespace MacDock
             }
             catch
             {
-                try { File.Delete(part); } catch { } // only our own half-written archive
+                try { File.Delete(part); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } // only our own half-written archive
                 throw;
             }
         }
@@ -145,7 +145,7 @@ namespace MacDock
                         ActionToast("Zipped", Typography.Safe(name), "doc.zipper", Color.FromArgb(48, 209, 88), 3);
                     });
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             });
             t.IsBackground = true;
             t.Start();

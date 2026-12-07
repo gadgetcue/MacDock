@@ -141,20 +141,20 @@ namespace MacDock
         // Unified title bar (macOS): the native caption takes the window's own colour, so there is no seam above the content.
         internal static void Unify(Form f)
         {
-            Action paint = () => { if (!f.IsHandleCreated) return; try { Color c = f.BackColor; int v = c.R | (c.G << 8) | (c.B << 16); DwmSetWindowAttribute(f.Handle, 35, ref v, 4); } catch { } }; // DWMWA_CAPTION_COLOR
+            Action paint = () => { if (!f.IsHandleCreated) return; try { Color c = f.BackColor; int v = c.R | (c.G << 8) | (c.B << 16); DwmSetWindowAttribute(f.Handle, 35, ref v, 4); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }; // DWMWA_CAPTION_COLOR
             f.HandleCreated += (s, e) => paint(); f.BackColorChanged += (s, e) => paint();
         }
 
-        void Dark() { try { int dark = Theme.Light ? 0 : 1; DwmSetWindowAttribute(Handle, 20, ref dark, 4); } catch { } }
+        void Dark() { try { int dark = Theme.Light ? 0 : 1; DwmSetWindowAttribute(Handle, 20, ref dark, 4); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }
 
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
             lock (open) open[Handle] = target;
-            try { int off = 1; DwmSetWindowAttribute(Handle, 3, ref off, 4); } catch { } // our own open / close animation
-            try { int round = 2; DwmSetWindowAttribute(Handle, 33, ref round, 4); } catch { }
+            try { int off = 1; DwmSetWindowAttribute(Handle, 3, ref off, 4); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } // our own open / close animation
+            try { int round = 2; DwmSetWindowAttribute(Handle, 33, ref round, 4); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             Dark();
-            try { LiveBlur.Warm(this, 8f * S); } catch { }
+            try { LiveBlur.Warm(this, 8f * S); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         protected override void OnHandleDestroyed(EventArgs e) { lock (open) open.Remove(Handle); base.OnHandleDestroyed(e); }
@@ -277,7 +277,7 @@ namespace MacDock
         {
             themeTick.Dispose();
             if (swapDriver != null) swapDriver.Dispose();
-            try { LiveBlur.Set(this); } catch { }
+            try { LiveBlur.Set(this); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             base.OnFormClosed(e);
         }
 

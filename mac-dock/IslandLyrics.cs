@@ -178,7 +178,7 @@ namespace MacDock
                         built = new Layout { L = l, W = width, Tops = t };
                     }
                     catch { built = new Layout { L = l, W = width, Tops = new float[l.Lines.Length + 1] }; }
-                    try { sheet.BeginInvoke((Action)(() => sheet.Changed())); } catch { }
+                    try { sheet.BeginInvoke((Action)(() => sheet.Changed())); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 });
                 return false;
             }

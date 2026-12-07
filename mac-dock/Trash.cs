@@ -68,7 +68,7 @@ namespace MacDock
 
         public static void Open()
         {
-            try { Process.Start(new ProcessStartInfo("explorer.exe", "shell:RecycleBinFolder") { UseShellExecute = true }); } catch { }
+            try { Process.Start(new ProcessStartInfo("explorer.exe", "shell:RecycleBinFolder") { UseShellExecute = true }); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         // Sends files/folders to the Recycle Bin (undoable), showing only error dialogs.
@@ -83,14 +83,14 @@ namespace MacDock
                     else if (System.IO.File.Exists(p))
                         Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(p, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin, Microsoft.VisualBasic.FileIO.UICancelOption.DoNothing);
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
         }
 
         public static void Empty()
         {
             // 0 = show the standard confirmation, progress UI and sound.
-            try { SHEmptyRecycleBinW(IntPtr.Zero, null, 0); } catch { }
+            try { SHEmptyRecycleBinW(IntPtr.Zero, null, 0); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         // SIID_RECYCLER = 31, SIID_RECYCLERFULL = 32; SHGSI_SYSICONINDEX = 0x4000.

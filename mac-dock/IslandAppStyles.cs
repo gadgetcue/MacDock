@@ -54,7 +54,7 @@ namespace MacDock
                 uint pid;
                 GetWindowThreadProcessId(GetForegroundWindow(), out pid);
                 string name = null;
-                try { using (Process p = Process.GetProcessById((int)pid)) name = p.ProcessName; } catch { }
+                try { using (Process p = Process.GetProcessById((int)pid)) name = p.ProcessName; } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 if (name != null)
                     foreach (var kv in list)
                         if (string.Equals(name, kv.Key, StringComparison.OrdinalIgnoreCase)) { match = kv.Value; break; }

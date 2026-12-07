@@ -92,7 +92,7 @@ namespace MacDock
                     animSuppressed = false; SetCfg.SetBool("anim-suppressed", false);
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         // Maximizing or restoring the Settings window ('change', which also repaints it; UI thread): a picture of the window
@@ -291,7 +291,7 @@ namespace MacDock
                 if (hr != 0) Program.Log("GENIE calm refused 0x" + hr.ToString("X8"));
                 calmed.Add(hwnd);
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         delegate bool EnumProc(IntPtr hwnd, IntPtr param);
@@ -312,7 +312,7 @@ namespace MacDock
         static void Uncalm()
         {
             int off = 0;
-            foreach (IntPtr w in calmed.ToArray()) { try { DwmSetWindowAttribute(w, 3, ref off, 4); } catch { } }
+            foreach (IntPtr w in calmed.ToArray()) { try { DwmSetWindowAttribute(w, 3, ref off, 4); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }
             calmed.Clear();
         }
 
@@ -1141,7 +1141,7 @@ namespace MacDock
             var worker = new System.Threading.Thread(() =>
             {
                 Snap s = null;
-                try { s = Snap.Grab(area, radius, smaller); } catch { }
+                try { s = Snap.Grab(area, radius, smaller); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 try
                 {
                     BeginInvoke(new Action(() =>
@@ -1207,7 +1207,7 @@ namespace MacDock
                 try { gpu.Still(data.Scan0, picture, screen, at, dock != null && dock.IsHandleCreated ? dock.Handle : new IntPtr(-1)); gpu.From = from; if (open) gpu.Pop(true, ms, solid); else gpu.Hold(solid); }
                 finally { picture.UnlockBits(data); }
             }
-            catch (Exception ex) { Program.Log(ex); try { gpu.Hide(); } catch { } return false; }
+            catch (Exception ex) { Program.Log(ex); try { gpu.Hide(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } return false; }
             source = IntPtr.Zero; snap = null; keepSnap = false; minimizing = false; onGpu = false;
             running = true; phase = 20; popCovered = covered; popMs = ms; popSolid = solid; popShrink = !open; popHidden = covered == null; zoomChange = done; zoomChanged = false;
             clock.Restart();
@@ -1339,7 +1339,7 @@ namespace MacDock
             {
                 Snap s = null;
                 var took = Stopwatch.StartNew();
-                try { for (int i = 0; i < Compose; i++) DwmFlush(); s = Snap.Grab(area, radius, smaller); } catch { } // once the stand-in is on screen
+                try { for (int i = 0; i < Compose; i++) DwmFlush(); s = Snap.Grab(area, radius, smaller); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } // once the stand-in is on screen
                 lock (gate)
                 {
                     if (gen != generation) { if (s != null) s.Dispose(); } // cancelled meanwhile: not the next effect's picture
@@ -1415,7 +1415,7 @@ namespace MacDock
             catch (Exception ex)
             {
                 Program.Log("GENIE on the graphics card failed, drawing on the processor from now on: " + ex);
-                try { gpu.Dispose(); } catch { }
+                try { gpu.Dispose(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 gpu = null;
                 return false;
             }
@@ -1576,7 +1576,7 @@ namespace MacDock
             if (!IsDisposed) Cloak(true);
             Snap s = snap;
             snap = null;
-            if (s != null && !keepSnap) { try { s.Dispose(); } catch { } }
+            if (s != null && !keepSnap) { try { s.Dispose(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }
             if (flew)
             {
                 Genie.Rebuild();
@@ -1588,7 +1588,7 @@ namespace MacDock
         {
             armed = IntPtr.Zero;
             if (hovering) { hovering = false; if (!running) Cloak(true); }
-            if (stand != IntPtr.Zero) { try { DwmUnregisterThumbnail(stand); } catch { } stand = IntPtr.Zero; }
+            if (stand != IntPtr.Zero) { try { DwmUnregisterThumbnail(stand); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } stand = IntPtr.Zero; }
         }
 
         // The copy exists: build the layer's bitmap and draw the first frame (the window exactly where it was, or, restoring,
@@ -1904,14 +1904,14 @@ namespace MacDock
         {
             if (disposing)
             {
-                try { Cancel(); } catch { }
+                try { Cancel(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 closing = true; paintGo.Set();
-                try { if (gpu != null) { gpu.Dispose(); gpu = null; } } catch { }
-                try { ReleaseDib(); } catch { }
-                try { vsync.Dispose(); } catch { }
-                try { watchdog.Dispose(); } catch { }
-                try { if (layer != null) layer.Dispose(); } catch { }
-                lock (cache) { foreach (var kv in cache) { try { kv.Value.Dispose(); } catch { } } cache.Clear(); }
+                try { if (gpu != null) { gpu.Dispose(); gpu = null; } } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+                try { ReleaseDib(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+                try { vsync.Dispose(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+                try { watchdog.Dispose(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+                try { if (layer != null) layer.Dispose(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+                lock (cache) { foreach (var kv in cache) { try { kv.Value.Dispose(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } } cache.Clear(); }
             }
             base.Dispose(disposing);
         }

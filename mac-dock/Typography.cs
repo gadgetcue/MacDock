@@ -54,7 +54,7 @@ namespace MacDock
                     bundled.Add(ff.Name);
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         static readonly Dictionary<string, bool> probe = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
@@ -100,7 +100,7 @@ namespace MacDock
                     }
                     if (result == null && bundled.Contains(pc.Families[0].Name)) result = pc.Families[0].Name;
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
             return result;
         }
@@ -195,7 +195,7 @@ namespace MacDock
                         }
                     }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return null;
         }
         // ---- Glyph coverage. When text holds a character the font lacks, GDI+ searches every installed font for a fallback; with

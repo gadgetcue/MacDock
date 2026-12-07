@@ -97,7 +97,7 @@ namespace MacDock
             {
                 // A damaged file is kept aside rather than overwritten by the next save.
                 Program.Log("Reminders: " + e.Message);
-                try { if (File.Exists(FilePath)) File.Copy(FilePath, FilePath + ".damaged", true); } catch { }
+                try { if (File.Exists(FilePath)) File.Copy(FilePath, FilePath + ".damaged", true); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
         }
 

@@ -45,7 +45,7 @@ namespace MacDock
                 try { foreach (CalEvent e in Ics.Between(t.Key, from.ToUniversalTime(), to.ToUniversalTime(), true)) { e.Source = t.Value; all.Add(e); } }
                 catch (Exception ex) { Program.Log(ex); }
             try { Outlook(all, from, to, true, 400); }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             all.AddRange(LocalEvents.Range(from, to, true));
             all.Sort((a, b) => a.AllDay != b.AllDay && a.Start.Date == b.Start.Date ? (a.AllDay ? -1 : 1) : a.Start.CompareTo(b.Start));
             return all;
@@ -110,7 +110,7 @@ namespace MacDock
             }
             texts = loaded;
             try { if (Outlook(all, DateTime.Now, DateTime.Now.AddDays(2), false, 40)) source = true; }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             if (LocalEvents.Any) { source = true; all.AddRange(LocalEvents.Range(DateTime.Now, DateTime.Now.AddDays(14), false)); }
             all.Sort((a, b) => a.Start.CompareTo(b.Start));
             events = all; HasSource = source; Failed = failed;
@@ -180,7 +180,7 @@ namespace MacDock
             }
             finally
             {
-                for (int i = held.Count - 1; i >= 0; i--) try { Marshal.ReleaseComObject(held[i]); } catch { }
+                for (int i = held.Count - 1; i >= 0; i--) try { Marshal.ReleaseComObject(held[i]); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
         }
     }
@@ -280,7 +280,7 @@ namespace MacDock
                     case "DTSTART": if (Time(value, Zone(tzid), out t, out z, out day)) { e.Start = t; e.Zone = z; e.AllDay = day; } break;
                     case "DTEND": if (Time(value, Zone(tzid), out t, out z, out day)) { e.End = TimeZoneInfo.ConvertTimeFromUtc(Utc(t, z), e.Zone); hasEnd = true; } break;
                     case "DURATION":
-                        try { e.End = e.Start + System.Xml.XmlConvert.ToTimeSpan(value); hasEnd = true; } catch { }
+                        try { e.End = e.Start + System.Xml.XmlConvert.ToTimeSpan(value); hasEnd = true; } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                         break;
                     case "RECURRENCE-ID": if (Time(value, Zone(tzid), out t, out z, out day)) e.RecurrenceUtc = Utc(t, z); break;
                     case "EXDATE":

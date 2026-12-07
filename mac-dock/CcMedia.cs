@@ -142,7 +142,7 @@ namespace MacDock
                     icon = ShellIcons.Load(ShellIcons.AppsFolderPrefix + app, 64);
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             if (icon == null && id.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
                 try
                 {
@@ -151,7 +151,7 @@ namespace MacDock
                         using (Icon ic = Icon.ExtractAssociatedIcon(running[0].MainModule.FileName)) icon = ic.ToBitmap();
                     foreach (Process p in running) p.Dispose();
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             lock (known)
                 known[id] = new App { Name = string.IsNullOrEmpty(name) ? Pretty(id) : name, Icon = icon };
         }

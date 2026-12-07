@@ -201,7 +201,7 @@ namespace MacDock
             foreach (Group g in groups) if (g.Card != null) g.Card.Dispose();
             groups.Clear(); current = null;
             if (iconsHidden) HideIcons(false);
-            try { File.Delete(StatePath); } catch { }
+            try { File.Delete(StatePath); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             Program.Log("STAGE off");
         }
 
@@ -209,7 +209,7 @@ namespace MacDock
         public static void RestoreOnExit()
         {
             if (!running) return;
-            try { Recover(); } catch { }
+            try { Recover(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         static void Restore(Dictionary<IntPtr, Saved> all)
@@ -365,9 +365,9 @@ namespace MacDock
                 try
                 {
                     string name = null;
-                    try { using (var p = System.Diagnostics.Process.GetProcessById((int)pid)) name = p.MainModule.FileVersionInfo.FileDescription; } catch { }
+                    try { using (var p = System.Diagnostics.Process.GetProcessById((int)pid)) name = p.MainModule.FileVersionInfo.FileDescription; } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                     Bitmap icon = Pwa.WindowIcon(h);
-                    if (icon == null) try { using (var p = System.Diagnostics.Process.GetProcessById((int)pid)) using (Icon i = Icon.ExtractAssociatedIcon(p.MainModule.FileName)) icon = i.ToBitmap(); } catch { }
+                    if (icon == null) try { using (var p = System.Diagnostics.Process.GetProcessById((int)pid)) using (Icon i = Icon.ExtractAssociatedIcon(p.MainModule.FileName)) icon = i.ToBitmap(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                     Ui(() => { if (!string.IsNullOrWhiteSpace(name) && name != "Application Frame Host") g.Name = name; g.Icon = icon; Dirty(g); });
                 }
                 catch (Exception ex) { Program.Log(ex); }
@@ -379,7 +379,7 @@ namespace MacDock
         {
             var s = strip;
             if (s == null || s.IsDisposed || !s.IsHandleCreated) return;
-            try { s.BeginInvoke((Action)(() => { if (running) a(); })); } catch { }
+            try { s.BeginInvoke((Action)(() => { if (running) a(); })); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         static void Dirty(Group g) { if (g.Card != null) { g.Card.Dispose(); g.Card = null; } if (strip != null) strip.Invalid(); }

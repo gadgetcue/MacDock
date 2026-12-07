@@ -1497,7 +1497,7 @@ namespace MacDock
 
         static Action Open(string target)
         {
-            return () => { try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); } catch { } };
+            return () => { try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } };
         }
 
         static Action Go(string id)
@@ -1617,7 +1617,7 @@ namespace MacDock
                 {
                     if (!panel.IsDisposed) panel.BeginInvoke(new Action(() => panel.SetRows(rows)));
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             });
         }
 
@@ -1720,8 +1720,8 @@ namespace MacDock
                 System.Threading.Thread.Sleep(1200);
                 Task.Run(() =>
                 {
-                    try { n.Discover(true); } catch { }
-                    try { if (!panel.IsDisposed) panel.BeginInvoke(new Action(() => panel.SetRows(LocalSendRows(panel, true)))); } catch { }
+                    try { n.Discover(true); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+                    try { if (!panel.IsDisposed) panel.BeginInvoke(new Action(() => panel.SetRows(LocalSendRows(panel, true)))); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 });
             }
             List<LsPeer> peers = n.Peers();
@@ -1945,7 +1945,7 @@ namespace MacDock
         {
             var task = Task.Run(() => { string d; var l = Audio.Outputs(out d); return Tuple.Create(l, d); });
             bool done = false;
-            try { done = task.Wait(4000); } catch { }
+            try { done = task.Wait(4000); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             if (done) soundSeen = task.Result;
             return done ? SoundRows(panel, task.Result.Item1, task.Result.Item2)
                         : SoundRows(panel, new List<KeyValuePair<string, string>>(), null);
@@ -2196,7 +2196,7 @@ namespace MacDock
         {
             string role = "Standard user";
             try { role = new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator) ? "Administrator" : "Standard user"; }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
 
             var rows = new List<PanelRow>();
             var card = PanelRow.Big(ProfileName.Current(), Environment.UserDomainName + "\\" + Environment.UserName);

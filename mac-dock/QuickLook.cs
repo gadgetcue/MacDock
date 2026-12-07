@@ -316,7 +316,7 @@ namespace MacDock
                     int v = o == null ? 1 : Convert.ToInt32(o);
                     turn = v == 3 ? 180 : v == 6 ? 90 : v == 8 ? 270 : 0;
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 double k = Math.Min(1.0, max / Math.Max(f.PixelWidth, f.PixelHeight));
                 if (k < 1) f = new Wmi.TransformedBitmap(f, new System.Windows.Media.ScaleTransform(k, k));
                 var c = new Wmi.FormatConvertedBitmap(f, System.Windows.Media.PixelFormats.Pbgra32, null, 0);

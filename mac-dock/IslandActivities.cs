@@ -56,7 +56,7 @@ namespace MacDock
                     if (!string.IsNullOrEmpty(v)) return Environment.ExpandEnvironmentVariables(v);
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
         }
 
@@ -70,7 +70,7 @@ namespace MacDock
                     if (Enabled) { ScanDownloads(dir); ScanCopy(); }
                     else { Download = null; CopyPercent = -1; }
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 Thread.Sleep(1000);
             }
         }
