@@ -43,9 +43,8 @@ namespace MacDock
 
         public static bool CloseCurrent() { if (current == null) return false; current.Close(); return true; }
 
-        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int value, int size);
         // No close fade: the next capture must not catch this popup half gone.
-        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); int off = 1; DwmSetWindowAttribute(Handle, 3, ref off, 4); }
+        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); int off = 1; Native.DwmSetWindowAttribute(Handle, 3, ref off, 4); }
 
         // Right after a screenshot: takes over shot.Image.
         public static void Show(Shot shot)

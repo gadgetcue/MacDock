@@ -179,11 +179,8 @@ namespace MacDock
             if (!url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return false;
 
             byte[] png;
-            using (var client = new WebClient())
-            {
-                client.Headers["User-Agent"] = "MacDock";
-                png = client.DownloadData(url);
-            }
+            try { png = Http.GetBytes(url, HttpWhy.UserAsked, Http.DefaultTimeoutMs, MaxIconBytes + 1); }
+            catch (IOException) { return false; } // too large: skip this app, keep going
 
             // Only keep real PNG images of a sensible size.
             bool isPng = png.Length > 8 && png.Length <= MaxIconBytes

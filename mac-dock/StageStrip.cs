@@ -283,7 +283,7 @@ namespace MacDock
             if (bounds != screen)
             {
                 screen = bounds;
-                SetWindowPos(window.Handle, IntPtr.Zero, screen.Left, screen.Top, screen.Width, screen.Height, 0x0010 | 0x0004);
+                Native.SetWindowPos(window.Handle, IntPtr.Zero, screen.Left, screen.Top, screen.Width, screen.Height, 0x0010 | 0x0004);
             }
             flight++;
             Grow(2);
@@ -322,7 +322,7 @@ namespace MacDock
             s.Visual.StartAnimation("Scale", scale);
             s.Visual.StartAnimation("Opacity", fade);
             root.IsVisible = true;
-            SetWindowPos(window.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0010 | 0x0002 | 0x0001);
+            Native.SetWindowPos(window.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0010 | 0x0002 | 0x0001);
             Cloak(false);
         }
 

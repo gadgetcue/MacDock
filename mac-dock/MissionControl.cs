@@ -179,12 +179,11 @@ namespace MacDock
                 if (closing || disposedFlag) return;
                 IntPtr fg = Win32.GetForegroundWindow();
                 if (fg == IntPtr.Zero || fg == Handle) return;
-                uint pid; GetWindowThreadProcessId(fg, out pid);
+                uint pid; Native.GetWindowThreadProcessId(fg, out pid);
                 if (pid == (uint)System.Diagnostics.Process.GetCurrentProcess().Id) return;
                 suppressRestore = true; BeginClose();
             }));
         }
-        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
 
         protected override void OnActivated(EventArgs e)
         {

@@ -63,13 +63,7 @@ namespace MacDock
 
         static Quote Fetch(string symbol)
         {
-            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-            var q = (HttpWebRequest)WebRequest.Create("https://query1.finance.yahoo.com/v8/finance/chart/" + Uri.EscapeDataString(symbol) + "?range=1d&interval=1d");
-            q.Timeout = 8000;
-            q.UserAgent = "MacDock";
-            string json;
-            using (var r = q.GetResponse())
-            using (var s = new StreamReader(r.GetResponseStream())) json = s.ReadToEnd();
+            string json = Http.GetString("https://query1.finance.yahoo.com/v8/finance/chart/" + Uri.EscapeDataString(symbol) + "?range=1d&interval=1d", HttpWhy.Background, 8000);
             var root = (Dictionary<string, object>)new JavaScriptSerializer().DeserializeObject(json);
             var chart = (Dictionary<string, object>)root["chart"];
             var meta = (Dictionary<string, object>)((Dictionary<string, object>)((object[])chart["result"])[0])["meta"];

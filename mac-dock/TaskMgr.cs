@@ -68,7 +68,6 @@ namespace MacDock
         [DllImport("kernel32.dll")] static extern IntPtr CreateToolhelp32Snapshot(uint flags, uint pid);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool Process32FirstW(IntPtr s, ref PE32 e);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool Process32NextW(IntPtr s, ref PE32 e);
-        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
         [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
         [DllImport("kernel32.dll")] static extern bool GetProcessTimes(IntPtr h, out long c, out long e, out long k, out long u);
         [DllImport("kernel32.dll")] static extern bool K32GetProcessMemoryInfo(IntPtr h, out PMC m, uint cb);
@@ -143,7 +142,7 @@ namespace MacDock
                         }
                         var sb = new StringBuilder(520); int len = sb.Capacity;
                         if (QueryFullProcessImageNameW(h, 0, sb, ref len)) r.Path = sb.ToString();
-                        CloseHandle(h);
+                        Native.CloseHandle(h);
                     }
                     uint sid; if (ProcessIdToSessionId((uint)pid, out sid)) r.Session = (int)sid;
                     next[pid] = pv;
@@ -152,7 +151,7 @@ namespace MacDock
                 }
                 ok = Process32NextW(snap, ref e);
             }
-            CloseHandle(snap);
+            Native.CloseHandle(snap);
             prev.Clear(); foreach (var kv in next) prev[kv.Key] = kv.Value;
 
             try
@@ -368,7 +367,6 @@ namespace MacDock
         [StructLayout(LayoutKind.Sequential)] struct GRect { public int Left, Top, Right, Bottom; }
         [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out GRect r);
         [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attr, out GRect r, int size);
-        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int value, int size);
 
         // ---------- columns ----------
         sealed class Col
@@ -572,9 +570,9 @@ namespace MacDock
         {
             base.OnHandleCreated(e);
             handleCache = Handle;
-            try { int off = 1; DwmSetWindowAttribute(Handle, 3, ref off, 4); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } // DWMWA_TRANSITIONS_FORCEDISABLED: our own fade replaces Windows' open/close transition
-            try { int round = 2; DwmSetWindowAttribute(Handle, 33, ref round, 4); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
-            try { int dark = Theme.Light ? 0 : 1; DwmSetWindowAttribute(Handle, 20, ref dark, 4); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+            try { int off = 1; Native.DwmSetWindowAttribute(Handle, 3, ref off, 4); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } // DWMWA_TRANSITIONS_FORCEDISABLED: our own fade replaces Windows' open/close transition
+            try { int round = 2; Native.DwmSetWindowAttribute(Handle, 33, ref round, 4); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+            try { int dark = Theme.Light ? 0 : 1; Native.DwmSetWindowAttribute(Handle, 20, ref dark, 4); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         protected override void OnShown(EventArgs e)
@@ -1027,7 +1025,6 @@ namespace MacDock
         // Calls Tick on the UI thread once per screen refresh while running. A WinForms timer ticks unevenly (about 16 or 31 ms).
         sealed class FrameClock
         {
-            [DllImport("dwmapi.dll")] static extern int DwmFlush();
             public Action<double> Tick;
             public Control Owner;
             volatile bool on, waiting;
@@ -1055,7 +1052,7 @@ namespace MacDock
                 {
                     while (on && mine == Thread.VolatileRead(ref run))
                     {
-                        if (DwmFlush() != 0) Thread.Sleep(8);
+                        if (Native.DwmFlush() != 0) Thread.Sleep(8);
                         if (waiting || !on) continue;
                         waiting = true;
                         try { Owner.BeginInvoke(step); } catch (InvalidOperationException) { on = false; } // the window has gone

@@ -46,11 +46,7 @@ namespace MacDock
 
         static bool Adjust { get { return SetCfg.GetBool("capture-adjust", false); } set { SetCfg.SetBool("capture-adjust", value); } }
 
-        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
         [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
-        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
-        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
-        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
         [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
         [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
@@ -90,8 +86,8 @@ namespace MacDock
             uint me = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
             EnumWindows((h, l) =>
             {
-                uint pid; GetWindowThreadProcessId(h, out pid);
-                if (!IsWindowVisible(h) || IsIconic(h)) return true;
+                uint pid; Native.GetWindowThreadProcessId(h, out pid);
+                if (!Native.IsWindowVisible(h) || Native.IsIconic(h)) return true;
                 // MacDock's own app windows (Settings, Notes...) and desktop widgets can be picked; the dock, overlays and this picker can't.
                 if (pid == me && !(Control.FromHandle(h) is DeskWindow) && ((GetWindowLong(h, -20) & 0x8000080) != 0 || (IsHandleCreated && h == Handle))) return true;
                 int cloaked;
@@ -115,13 +111,12 @@ namespace MacDock
         Font FontAt(float scale) { return Typography.Text(10f * scale / systemScale); }
         float ScaleAt(Rectangle r) { r.Offset(screenArea.X, screenArea.Y); return Dpi.Of(r); }
 
-        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int value, int size);
 
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
             int off = 1;
-            DwmSetWindowAttribute(Handle, 3, ref off, 4); // no open or close animation
+            Native.DwmSetWindowAttribute(Handle, 3, ref off, 4); // no open or close animation
         }
 
         // First paint happens while still fully transparent.
@@ -130,7 +125,7 @@ namespace MacDock
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
-            SetForegroundWindow(Handle);
+            Native.SetForegroundWindow(Handle);
             Activate();
             mouse = PointToClient(Cursor.Position);
             string wanted = NextPreset;

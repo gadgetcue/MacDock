@@ -67,8 +67,6 @@ namespace MacDock
         static System.Windows.Forms.Timer watch;
         static DeskChip chips;
         static System.Windows.Forms.Timer chipsAway;
-        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
-        [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
 
         public static void Enter()
         {
@@ -122,12 +120,12 @@ namespace MacDock
         static bool resting, wasDown = true;
         static void Watch()
         {
-            if ((GetAsyncKeyState(0x1B) & 0x8000) != 0) { Leave(); return; }
+            if ((Native.GetAsyncKeyState(0x1B) & 0x8000) != 0) { Leave(); return; }
             IntPtr w = Win32.GetForegroundWindow();
-            uint front; GetWindowThreadProcessId(w, out front);
+            uint front; Native.GetWindowThreadProcessId(w, out front);
             bool ours = front == (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
             bool desktop = ours || w == IntPtr.Zero || IsDesktop(w);
-            bool down = (GetAsyncKeyState(1) & 0x8000) != 0;
+            bool down = (Native.GetAsyncKeyState(1) & 0x8000) != 0;
             if (down && !wasDown && IsDesktop(WindowFromPoint(Cursor.Position))) { wasDown = down; Leave(); return; }
             wasDown = down;
             if (resting != !desktop)

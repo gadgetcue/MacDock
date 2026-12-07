@@ -67,7 +67,6 @@ namespace MacDock
 
         delegate bool EachWindow(IntPtr window, IntPtr state);
         [DllImport("user32.dll")] static extern bool EnumWindows(EachWindow each, IntPtr state);
-        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
 
         // The known site in the title of the window showing the track; failing that, the only known site open. Kept while
         // that window is hidden or on another page.
@@ -81,7 +80,7 @@ namespace MacDock
             var text = new System.Text.StringBuilder(300);
             EnumWindows((h, p) =>
             {
-                if (!IsWindowVisible(h)) return true;
+                if (!Native.IsWindowVisible(h)) return true;
                 text.Length = 0;
                 if (Win32.GetWindowText(h, text, text.Capacity) == 0) return true;
                 string title = text.ToString();

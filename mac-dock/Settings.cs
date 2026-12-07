@@ -2306,7 +2306,6 @@ namespace MacDock
             ApplyBackdrop();
         }
 
-        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int v, int size);
 
         void ApplyBackdrop()
         {
@@ -2315,12 +2314,12 @@ namespace MacDock
             int dark = SetUi.WantDark() ? 1 : 0; // DWMWA_USE_IMMERSIVE_DARK_MODE: caption follows the theme
             try
             {
-                DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
+                Native.DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
                 int cap = SetUi.Content.R | (SetUi.Content.G << 8) | (SetUi.Content.B << 16); // COLORREF: caption + border blend with the page
                 int txt = SetUi.Text.R | (SetUi.Text.G << 8) | (SetUi.Text.B << 16);
-                DwmSetWindowAttribute(Handle, 35, ref cap, sizeof(int)); // DWMWA_CAPTION_COLOR
-                DwmSetWindowAttribute(Handle, 34, ref cap, sizeof(int)); // DWMWA_BORDER_COLOR
-                DwmSetWindowAttribute(Handle, 36, ref txt, sizeof(int)); // DWMWA_TEXT_COLOR
+                Native.DwmSetWindowAttribute(Handle, 35, ref cap, sizeof(int)); // DWMWA_CAPTION_COLOR
+                Native.DwmSetWindowAttribute(Handle, 34, ref cap, sizeof(int)); // DWMWA_BORDER_COLOR
+                Native.DwmSetWindowAttribute(Handle, 36, ref txt, sizeof(int)); // DWMWA_TEXT_COLOR
             }
             catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }

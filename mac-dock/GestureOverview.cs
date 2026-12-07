@@ -21,12 +21,10 @@ namespace MacDock
 
         [DllImport("dwmapi.dll")] static extern int DwmRegisterThumbnail(IntPtr dest, IntPtr src, out IntPtr thumb);
         [DllImport("dwmapi.dll")] static extern int DwmUnregisterThumbnail(IntPtr thumb);
-        [DllImport("dwmapi.dll")] static extern int DwmFlush();
         [DllImport("dwmapi.dll")] static extern int DwmUpdateThumbnailProperties(IntPtr thumb, ref ThumbProps props);
         [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attr, out Rc r, int size);
         [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Rc r);
         [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr h, uint key, byte alpha, uint flags);
-        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
 
         sealed class Item
         {
@@ -330,7 +328,7 @@ namespace MacDock
             {
                 if (gone) return;
                 IntPtr fg = Win32.GetForegroundWindow();
-                uint pid; GetWindowThreadProcessId(fg, out pid);
+                uint pid; Native.GetWindowThreadProcessId(fg, out pid);
                 if (fg == IntPtr.Zero || pid == (uint)System.Diagnostics.Process.GetCurrentProcess().Id && !(Control.FromHandle(fg) is MissionControl)) return;
                 restoreFocus = false; Finish();
             }));
@@ -340,7 +338,7 @@ namespace MacDock
         {
             if (gone) return;
             gone = true;
-            SetLayeredWindowAttributes(Handle, 0, 0, 2); DwmFlush(); // invisible before the thumbnails go, or the bare backdrop shows for a frame
+            SetLayeredWindowAttributes(Handle, 0, 0, 2); Native.DwmFlush(); // invisible before the thumbnails go, or the bare backdrop shows for a frame
             Close();
         }
 

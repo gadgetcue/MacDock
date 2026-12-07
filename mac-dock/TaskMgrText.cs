@@ -11,11 +11,7 @@ namespace MacDock
 {
     sealed class TextBlitCache : IDisposable
     {
-        [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
         [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleBitmap(IntPtr dc, int w, int h);
-        [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr obj);
-        [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
-        [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
         [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr dst, int x, int y, int w, int h, IntPtr src, int sx, int sy, int rop);
 
         sealed class Held : IDeviceContext { public IntPtr Dc; public IntPtr GetHdc() { return Dc; } public void ReleaseHdc() { } public void Dispose() { } }
@@ -32,20 +28,20 @@ namespace MacDock
             IntPtr dc = g.GetHdc();
             try
             {
-                if (mem == IntPtr.Zero) mem = CreateCompatibleDC(dc);
+                if (mem == IntPtr.Zero) mem = Native.CreateCompatibleDC(dc);
                 foreach (Item it in items)
                 {
                     int w = it.R.Width, h = it.R.Height;
                     if (w <= 0 || h <= 0) continue;
                     string key = w + "," + h + "," + it.Fore.ToArgb() + "," + it.Back.ToArgb() + "," + (int)it.Flags + "," + f.Name + "," + f.Size + "," + (int)f.Style + "," + it.Text;
                     IntPtr bmp;
-                    if (made.TryGetValue(key, out bmp)) { IntPtr was = SelectObject(mem, bmp); if (stock == IntPtr.Zero) stock = was; }
+                    if (made.TryGetValue(key, out bmp)) { IntPtr was = Native.SelectObject(mem, bmp); if (stock == IntPtr.Zero) stock = was; }
                     else
                     {
                         if (made.Count >= Most) Clear();
                         bmp = CreateCompatibleBitmap(dc, w, h);
                         if (bmp == IntPtr.Zero) continue;
-                        IntPtr was = SelectObject(mem, bmp); if (stock == IntPtr.Zero) stock = was;
+                        IntPtr was = Native.SelectObject(mem, bmp); if (stock == IntPtr.Zero) stock = was;
                         var held = new Held { Dc = mem };
                         // filled with the row's colour so ClearType blends against it
                         using (var back = Graphics.FromHdc(mem)) using (var b = new SolidBrush(it.Back)) back.FillRectangle(b, 0, 0, w, h);
@@ -60,15 +56,15 @@ namespace MacDock
 
         void Clear()
         {
-            if (mem != IntPtr.Zero && stock != IntPtr.Zero) SelectObject(mem, stock);
-            foreach (IntPtr b in made.Values) DeleteObject(b);
+            if (mem != IntPtr.Zero && stock != IntPtr.Zero) Native.SelectObject(mem, stock);
+            foreach (IntPtr b in made.Values) Native.DeleteObject(b);
             made.Clear();
         }
 
         public void Dispose()
         {
             Clear();
-            if (mem != IntPtr.Zero) DeleteDC(mem);
+            if (mem != IntPtr.Zero) Native.DeleteDC(mem);
             mem = stock = IntPtr.Zero;
         }
     }

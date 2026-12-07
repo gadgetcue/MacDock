@@ -53,9 +53,9 @@ namespace MacDock
                 if (top > 0) { var r = new RECT { R = width, B = Math.Min(height, top) }; FillRect(dc, ref r, brush); }
                 if (bottom < height) { var r = new RECT { T = Math.Max(0, bottom), R = width, B = height }; FillRect(dc, ref r, brush); }
                 if (w < width) { var r = new RECT { L = w, R = width, B = height }; FillRect(dc, ref r, brush); }
-                IntPtr mem = CreateCompatibleDC(dc), old = SelectObject(mem, under.Handle);
+                IntPtr mem = Native.CreateCompatibleDC(dc), old = Native.SelectObject(mem, under.Handle);
                 if (bottom > top) BitBlt(dc, 0, top, w, bottom - top, mem, 0, off + top, 0x00CC0020);
-                SelectObject(mem, old); DeleteDC(mem); DeleteObject(brush); ReleaseDC(window, dc);
+                Native.SelectObject(mem, old); Native.DeleteDC(mem); Native.DeleteObject(brush); ReleaseDC(window, dc);
                 SettingsForm.SnapPaintCost(sw.Elapsed.TotalMilliseconds);
                 return true;
             }
@@ -81,10 +81,6 @@ namespace MacDock
         // turned into a GDI bitmap once, then every frame only copies (scroll) or blends (cross-fade) it.
         [DllImport("msimg32.dll")] static extern bool AlphaBlend(IntPtr dst, int x, int y, int w, int h, IntPtr src, int sx, int sy, int sw, int sh, int blend);
         [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr dst, int x, int y, int w, int h, IntPtr src, int sx, int sy, int rop);
-        [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
-        [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr obj);
-        [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
-        [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
         [DllImport("gdi32.dll")] static extern IntPtr CreateSolidBrush(int color);
         [DllImport("user32.dll")] static extern int FillRect(IntPtr dc, ref RECT r, IntPtr brush);
         [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
@@ -101,7 +97,7 @@ namespace MacDock
             }
         }
 
-        static void Free(Bits b) { lock (gdi) { if (b.Handle != IntPtr.Zero) DeleteObject(b.Handle); b.Handle = IntPtr.Zero; b.Of = null; } }
+        static void Free(Bits b) { lock (gdi) { if (b.Handle != IntPtr.Zero) Native.DeleteObject(b.Handle); b.Handle = IntPtr.Zero; b.Of = null; } }
 
         void Blit(Graphics g)
         {
@@ -115,24 +111,24 @@ namespace MacDock
                     if (bottom < Height) g.FillRectangle(back, 0, Math.Max(0, bottom), Width, Height - Math.Max(0, bottom));
                     if (Under.Width < Width) g.FillRectangle(back, Under.Width, 0, Width - Under.Width, Math.Max(0, bottom));
                 }
-            IntPtr dc = g.GetHdc(), mem = CreateCompatibleDC(dc), old = SelectObject(mem, under.Handle);
+            IntPtr dc = g.GetHdc(), mem = Native.CreateCompatibleDC(dc), old = Native.SelectObject(mem, under.Handle);
             if (Over == null) BitBlt(dc, 0, top, Math.Min(Width, Under.Width), Math.Max(0, Math.Min(Height, bottom) - top), mem, 0, Off + top, 0x00CC0020);
             else
             {
                 // The old page may be part transparent and shifted: start from the plain background.
                 IntPtr brush = CreateSolidBrush(ColorTranslator.ToWin32(SetUi.Content));
                 var all = new RECT { R = Width, B = Height };
-                FillRect(dc, ref all, brush); DeleteObject(brush);
+                FillRect(dc, ref all, brush); Native.DeleteObject(brush);
                 int a = (int)Math.Round(255 * Math.Max(0f, Math.Min(1f, UnderAlpha)));
                 if (a > 0) AlphaBlend(dc, (int)Math.Round(UnderX), 0, Under.Width, Under.Height, mem, 0, 0, Under.Width, Under.Height, a << 16);
             }
             if (Over != null)
             {
-                SelectObject(mem, over.Handle);
+                Native.SelectObject(mem, over.Handle);
                 int alpha = (int)Math.Round(255 * Math.Max(0f, Math.Min(1f, Alpha)));
                 if (alpha > 0) AlphaBlend(dc, (int)Math.Round(OverX), (int)Math.Round(OverY), Over.Width, Over.Height, mem, 0, 0, Over.Width, Over.Height, alpha << 16);
             }
-            SelectObject(mem, old); DeleteDC(mem); g.ReleaseHdc(dc);
+            Native.SelectObject(mem, old); Native.DeleteDC(mem); g.ReleaseHdc(dc);
         }
 
         protected override void Dispose(bool disposing) { Free(under); Free(over); base.Dispose(disposing); }

@@ -97,7 +97,6 @@ namespace MacDock
     sealed partial class IslandForm
     {
         const int ToastRing = 42;
-        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr h, out int pid);
         [DllImport("user32.dll")] static extern IntPtr GetKeyboardLayout(int thread);
 
@@ -241,7 +240,7 @@ namespace MacDock
         void CheckLayout()
         {
             int pid;
-            IntPtr w = GetForegroundWindow();
+            IntPtr w = Native.GetForegroundWindow();
             if (w == IntPtr.Zero) return;
             long now = GetKeyboardLayout(GetWindowThreadProcessId(w, out pid)).ToInt64();
             if (now == 0) return; // console windows report none

@@ -16,8 +16,6 @@ namespace MacDock
     static class EmojiKeys
     {
         public const string Default = "Ctrl+Alt+E", CfgKey = "hotkey-emoji";
-        [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint vk);
-        [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h, int id);
 
         sealed class Sink : NativeWindow
         {
@@ -36,7 +34,7 @@ namespace MacDock
             try
             {
                 if (sink == null) { sink = new Sink(); sink.CreateHandle(new CreateParams()); }
-                else UnregisterHotKey(sink.Handle, 1);
+                else Native.UnregisterHotKey(sink.Handle, 1);
                 string text = SetCfg.Get(CfgKey) ?? Default;
                 int mods, vk;
                 if (!HotkeyHook.TryParse(text, out mods, out vk)) return;
@@ -45,7 +43,7 @@ namespace MacDock
                 if ((mods & HotkeyHook.ModCtrl) != 0) m |= 2;
                 if ((mods & HotkeyHook.ModAlt) != 0) m |= 1;
                 if ((mods & HotkeyHook.ModShift) != 0) m |= 4;
-                if (!RegisterHotKey(sink.Handle, 1, m, (uint)vk)) Program.Log("Emoji shortcut " + text + " is taken by Windows or another app");
+                if (!Native.RegisterHotKey(sink.Handle, 1, m, (uint)vk)) Program.Log("Emoji shortcut " + text + " is taken by Windows or another app");
             }
             catch (Exception e) { Program.Log("Emoji shortcut: " + e.Message); }
         }
@@ -64,9 +62,7 @@ namespace MacDock
         [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
         [StructLayout(LayoutKind.Sequential)] struct GuiInfo { public int Size, Flags; public IntPtr Active, Focus, Capture, Menu, Move, Caret; public RECT At; }
         [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref GuiInfo info);
-        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
         [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h, ref Point p);
-        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
 
         public static void Toggle()
         {
@@ -76,7 +72,7 @@ namespace MacDock
             Point at = Cursor.Position;
             uint pid;
             var info = new GuiInfo(); info.Size = Marshal.SizeOf(info);
-            if (target != IntPtr.Zero && GetGUIThreadInfo(GetWindowThreadProcessId(target, out pid), ref info) && info.Caret != IntPtr.Zero)
+            if (target != IntPtr.Zero && GetGUIThreadInfo(Native.GetWindowThreadProcessId(target, out pid), ref info) && info.Caret != IntPtr.Zero)
             {
                 var p = new Point(info.At.L, info.At.B);
                 if (ClientToScreen(info.Caret, ref p)) at = p;
@@ -549,7 +545,7 @@ namespace MacDock
             string text = picked;
             IntPtr to = target;
             if ((text == null && link == null) || to == IntPtr.Zero) return;
-            SetForegroundWindow(to);
+            Native.SetForegroundWindow(to);
             var wait = new Timer { Interval = 60 };
             wait.Tick += (o, a) => { wait.Dispose(); if (text != null) Type(text, to); else PasteGif(link, data, to); };
             wait.Start();

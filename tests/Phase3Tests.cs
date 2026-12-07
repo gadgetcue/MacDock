@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace MacDock.Tests
 {
@@ -58,6 +61,30 @@ namespace MacDock.Tests
                 Assert.Equal(1, text.Split(new[] { "ignored IOException" }, StringSplitOptions.None).Length - 1, "logged once");
             }
             finally { DockLog.DirOverride = null; Directory.Delete(d, true); }
+        }
+    }
+
+    static class SettingsDefaultTests
+    {
+        // A setting read in two places with different defaults behaves differently depending on which screen reads it first.
+        [Test]
+        public static void EachSettingHasOneDefault()
+        {
+            string dir = AppDomain.CurrentDomain.BaseDirectory;
+            while (dir != null && !Directory.Exists(Path.Combine(dir, "mac-dock"))) dir = Path.GetDirectoryName(dir);
+            Assert.True(dir != null, "found the mac-dock source folder");
+            var rx = new Regex(@"SetCfg\.Get\w*\(""([^""]+)"",\s*([^,)]+)");
+            var seen = new Dictionary<string, HashSet<string>>();
+            foreach (string f in Directory.GetFiles(Path.Combine(dir, "mac-dock"), "*.cs", SearchOption.AllDirectories))
+                foreach (Match m in rx.Matches(File.ReadAllText(f)))
+                {
+                    HashSet<string> d;
+                    if (!seen.TryGetValue(m.Groups[1].Value, out d)) seen[m.Groups[1].Value] = d = new HashSet<string>();
+                    d.Add(m.Groups[2].Value.Trim());
+                }
+            var bad = seen.Where(kv => kv.Value.Count > 1).Select(kv => kv.Key + " = " + string.Join(" / ", kv.Value)).ToList();
+            Assert.True(seen.Count > 50, "found settings reads (" + seen.Count + ")");
+            Assert.True(bad.Count == 0, "settings with conflicting defaults: " + string.Join("; ", bad));
         }
     }
 }

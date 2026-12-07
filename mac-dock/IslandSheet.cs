@@ -240,7 +240,6 @@ namespace MacDock
             }
         }
 
-        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
 
         public readonly float Ds;
         public Size IdleSize { get { return new Size(idleW, idleH); } }
@@ -345,7 +344,7 @@ namespace MacDock
             get { CreateParams cp = base.CreateParams; cp.ExStyle |= 0x80000 | 0x80 | 0x8; return cp; } // layered, tool window, topmost
         }
 
-        void TakeFocus() { Activate(); SetForegroundWindow(Handle); Focus(); }
+        void TakeFocus() { Activate(); Native.SetForegroundWindow(Handle); Focus(); }
 
         // ---------- motion ----------
 

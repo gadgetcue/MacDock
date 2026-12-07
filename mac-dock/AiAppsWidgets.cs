@@ -71,7 +71,6 @@ namespace MacDock
         static AiPanel open;
         static string closedFor = ""; static DateTime closedAt = DateTime.MinValue;
 
-        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, string l);
 
         readonly float sc;
@@ -121,7 +120,7 @@ namespace MacDock
             box.HandleCreated += (s, e) => Cue();
             Controls.Add(box);
 
-            Shown += (s, e) => { Activate(); SetForegroundWindow(Handle); box.Focus(); };
+            Shown += (s, e) => { Activate(); Native.SetForegroundWindow(Handle); box.Focus(); };
             // Also closes on a click elsewhere when Windows did not give the panel the focus.
             poll.Tick += (s, e) => { if (Control.MouseButtons != MouseButtons.None && !Bounds.Contains(Cursor.Position)) Close(); };
             poll.Start();

@@ -32,7 +32,6 @@ namespace MacDock
     // Dt is the smoothed refresh interval; Frame() turns a measured frame gap into a stable physics dt.
     sealed class VsyncDriver : IDisposable
     {
-        [DllImport("dwmapi.dll")] static extern int DwmFlush();
         [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint ms);
 
         readonly System.Windows.Forms.Control owner;
@@ -68,7 +67,6 @@ namespace MacDock
         [DllImport("gdi32.dll")] static extern int D3DKMTCloseAdapter(ref CloseAdapter a);
         [DllImport("gdi32.dll")] static extern int D3DKMTWaitForVerticalBlankEvent(ref WaitVblank w);
         [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateDC(string drv, string dev, string port, IntPtr init);
-        [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
         [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetMonitorInfo(IntPtr mon, ref MONITORINFOEX mi);
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -135,7 +133,7 @@ namespace MacDock
                 if (dc == IntPtr.Zero) return;
                 OpenAdapter oa = new OpenAdapter { hdc = dc };
                 int r = D3DKMTOpenAdapterFromHdc(ref oa);
-                DeleteDC(dc);
+                Native.DeleteDC(dc);
                 if (r == 0) { wait = new WaitVblank { hAdapter = oa.hAdapter, src = oa.src }; haveWait = true; }
             }
             catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
@@ -158,7 +156,7 @@ namespace MacDock
                 }
                 catch { dcompRetryAt = Environment.TickCount + int.MaxValue / 2; } // not on this Windows
             }
-            if (DwmFlush() != 0) System.Threading.Thread.Sleep(4); // DWM off: ~250 Hz polling
+            if (Native.DwmFlush() != 0) System.Threading.Thread.Sleep(4); // DWM off: ~250 Hz polling
         }
         [DllImport("dcomp.dll")] static extern uint DCompositionWaitForCompositorClock(uint count, IntPtr handles, uint timeout);
         int dcompMisses, dcompRetryAt = Environment.TickCount;

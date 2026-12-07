@@ -1136,14 +1136,12 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
 
         // ---------- keyboard, accessibility, live settings ----------
 
-        [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hWnd, int id, uint mods, uint vk);
-        [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hWnd, int id);
         const int HK_TOGGLE = 0xDC01, HK_LEFT = 0xDC02, HK_RIGHT = 0xDC03, HK_ENTER = 0xDC04, HK_ESC = 0xDC05, HK_HOME = 0xDC06, HK_END = 0xDC07, HK_MENU = 0xDC08;
         int kbIndex = -1;
         Point kbCursor;
 
         // Ctrl+Alt+Shift+D puts the keyboard on the dock: Left/Right/Home/End move, Enter opens, Menu key opens the context menu, Esc leaves.
-        void RegisterToggleKey() { try { RegisterHotKey(Handle, HK_TOGGLE, 0x2 | 0x1 | 0x4 | 0x4000, 0x44); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } } // MOD_CONTROL|MOD_ALT|MOD_NOREPEAT, D
+        void RegisterToggleKey() { try { Native.RegisterHotKey(Handle, HK_TOGGLE, 0x2 | 0x1 | 0x4 | 0x4000, 0x44); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } } // MOD_CONTROL|MOD_ALT|MOD_NOREPEAT, D
 
         void KbEnter()
         {
@@ -1153,7 +1151,7 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
             kbIndex = Math.Max(0, items.FindIndex(i => i.Handles.Count > 0 && false));
             uint[] keys = { 0x25, 0x27, 0x0D, 0x1B, 0x24, 0x23, 0x5D };
             int[] ids = { HK_LEFT, HK_RIGHT, HK_ENTER, HK_ESC, HK_HOME, HK_END, HK_MENU };
-            for (int i = 0; i < keys.Length; i++) try { RegisterHotKey(Handle, ids[i], 0x4000, keys[i]); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+            for (int i = 0; i < keys.Length; i++) try { Native.RegisterHotKey(Handle, ids[i], 0x4000, keys[i]); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             if (!animTimer.Enabled) animTimer.Start();
             animTimer.Interval = 16;
         }
@@ -1162,7 +1160,7 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
         {
             if (kbIndex < 0) return;
             kbIndex = -1;
-            foreach (int id in new[] { HK_LEFT, HK_RIGHT, HK_ENTER, HK_ESC, HK_HOME, HK_END, HK_MENU }) try { UnregisterHotKey(Handle, id); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+            foreach (int id in new[] { HK_LEFT, HK_RIGHT, HK_ENTER, HK_ESC, HK_HOME, HK_END, HK_MENU }) try { Native.UnregisterHotKey(Handle, id); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         void KbKey(int id)

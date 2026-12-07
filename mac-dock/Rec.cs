@@ -186,7 +186,6 @@ namespace MacDock
     // Esc cancels a running recording. Registered only while one runs, so other apps get Esc back right after.
     static class RecEscape
     {
-        [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint vk);
 
         sealed class Sink : NativeWindow
         {
@@ -204,7 +203,7 @@ namespace MacDock
             Off();
             sink = new Sink();
             sink.CreateHandle(new CreateParams());
-            if (!RegisterHotKey(sink.Handle, 1, 0x4000, 0x1B)) Program.Log("Esc is taken by another app: it won't cancel this recording");
+            if (!Native.RegisterHotKey(sink.Handle, 1, 0x4000, 0x1B)) Program.Log("Esc is taken by another app: it won't cancel this recording");
         }
 
         // Destroying the window also drops its hotkey.
@@ -214,8 +213,6 @@ namespace MacDock
     // Optional Ctrl+Alt+Shift+R: starts with the last selection, or stops.
     static class RecHotkey
     {
-        [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint vk);
-        [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h, int id);
 
         sealed class Sink : NativeWindow
         {
@@ -241,11 +238,11 @@ namespace MacDock
         {
             try
             {
-                if (sink != null) { UnregisterHotKey(sink.Handle, 1); sink.DestroyHandle(); sink = null; }
+                if (sink != null) { Native.UnregisterHotKey(sink.Handle, 1); sink.DestroyHandle(); sink = null; }
                 if (!RecCfg.Hotkey) return;
                 sink = new Sink();
                 sink.CreateHandle(new CreateParams());
-                if (!RegisterHotKey(sink.Handle, 1, 0x1 | 0x2 | 0x4 | 0x4000, (uint)'R')) Program.Log("Recording shortcut Ctrl+Alt+Shift+R is taken by another app");
+                if (!Native.RegisterHotKey(sink.Handle, 1, 0x1 | 0x2 | 0x4 | 0x4000, (uint)'R')) Program.Log("Recording shortcut Ctrl+Alt+Shift+R is taken by another app");
             }
             catch (Exception e) { Program.Log("Recording shortcut: " + e.Message); }
         }
@@ -254,8 +251,6 @@ namespace MacDock
     // The user's own capture shortcuts (Settings > Screenshots & Recording). All unassigned until recorded there.
     static class CaptureKeys
     {
-        [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint vk);
-        [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h, int id);
 
         public static readonly string[][] Slots =
         {
@@ -298,7 +293,7 @@ namespace MacDock
             {
                 for (int i = 0; i < Slots.Length; i++)
                 {
-                    if (sink != null) UnregisterHotKey(sink.Handle, i + 1);
+                    if (sink != null) Native.UnregisterHotKey(sink.Handle, i + 1);
                     taken[i] = false;
                     string text = SetCfg.Get(Slots[i][0]);
                     int mods, vk;
@@ -309,7 +304,7 @@ namespace MacDock
                     if ((mods & HotkeyHook.ModCtrl) != 0) m |= 2;
                     if ((mods & HotkeyHook.ModAlt) != 0) m |= 1;
                     if ((mods & HotkeyHook.ModShift) != 0) m |= 4;
-                    taken[i] = !RegisterHotKey(sink.Handle, i + 1, m, (uint)vk);
+                    taken[i] = !Native.RegisterHotKey(sink.Handle, i + 1, m, (uint)vk);
                     if (taken[i]) Program.Log("Capture shortcut " + text + " is taken by Windows or another app");
                 }
             }

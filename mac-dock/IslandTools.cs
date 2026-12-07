@@ -11,8 +11,6 @@ namespace MacDock
 {
     sealed partial class IslandForm
     {
-        [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hWnd, int id, uint mods, uint vk);
-        [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hWnd, int id);
 
         public const string DefaultNoteKey = "Ctrl+Alt+N", DefaultCalcKey = "Ctrl+Alt+C", DefaultSiriKey = "Ctrl+Alt+S";
         const int HkNote = 0x4D11, HkCalc = 0x4D12, HkSiri = 0x4D13;
@@ -117,7 +115,7 @@ namespace MacDock
 
         void SetKey(int id, string text)
         {
-            UnregisterHotKey(Handle, id);
+            Native.UnregisterHotKey(Handle, id);
             if (id == HkSiri) SiriKeyTaken = false;
             int mods, vk;
             if (text.Length == 0 || !HotkeyHook.TryParse(text, out mods, out vk)) return;
@@ -126,7 +124,7 @@ namespace MacDock
             if ((mods & HotkeyHook.ModCtrl) != 0) m |= 2;
             if ((mods & HotkeyHook.ModAlt) != 0) m |= 1;
             if ((mods & HotkeyHook.ModShift) != 0) m |= 4;
-            bool taken = !RegisterHotKey(Handle, id, m, (uint)vk);
+            bool taken = !Native.RegisterHotKey(Handle, id, m, (uint)vk);
             if (id == HkSiri) SiriKeyTaken = taken;
             if (taken) Program.Log("Island shortcut " + text + " is taken by another app");
         }

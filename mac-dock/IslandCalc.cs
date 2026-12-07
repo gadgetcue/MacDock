@@ -292,13 +292,7 @@ namespace MacDock
 
         static string Download(string url)
         {
-            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-            var q = (HttpWebRequest)WebRequest.Create(url);
-            q.Timeout = 8000;
-            q.UserAgent = "MacDock";
-            using (var r = q.GetResponse())
-            using (var s = new StreamReader(r.GetResponseStream(), Encoding.UTF8))
-                return s.ReadToEnd();
+            return Http.GetString(url, HttpWhy.Background, 8000);
         }
 
         static void Raise() { Action h = Updated; if (h != null) h(); }

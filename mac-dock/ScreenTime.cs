@@ -32,14 +32,10 @@ namespace MacDock
         [StructLayout(LayoutKind.Sequential)] struct LASTINPUT { public uint Size, Time; }
         delegate bool EnumProc(IntPtr h, IntPtr l);
         [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUT i);
-        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
-        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
         [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumProc p, IntPtr l);
-        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
         [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr h, int flags, StringBuilder name, ref int size);
-        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
 
         sealed class Day { public readonly int[] Hours = new int[24], Cats = new int[96]; public readonly Dictionary<string, int> Apps = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase); }
 
@@ -117,9 +113,9 @@ namespace MacDock
         {
             var info = new LASTINPUT { Size = 8 };
             bool idle = GetLastInputInfo(ref info) && unchecked((uint)Environment.TickCount - info.Time) > IdleMs;
-            IntPtr w = GetForegroundWindow();
+            IntPtr w = Native.GetForegroundWindow();
             uint pid;
-            if (w == IntPtr.Zero || IsIconic(w) || GetWindowThreadProcessId(w, out pid) == 0) return;
+            if (w == IntPtr.Zero || Native.IsIconic(w) || Native.GetWindowThreadProcessId(w, out pid) == 0) return;
             // Desktop, taskbar and task switcher belong to Explorer but are not use of File Explorer.
             var cls = new StringBuilder(64); GetClassName(w, cls, 64);
             string cn = cls.ToString();
@@ -136,7 +132,7 @@ namespace MacDock
                     uint host = pid; string inner = null;
                     EnumChildWindows(w, (c, l) =>
                     {
-                        uint p; GetWindowThreadProcessId(c, out p);
+                        uint p; Native.GetWindowThreadProcessId(c, out p);
                         if (p != host) inner = ImagePath(p);
                         return inner == null;
                     }, IntPtr.Zero);
@@ -180,7 +176,7 @@ namespace MacDock
                 var sb = new StringBuilder(1024); int len = sb.Capacity;
                 return QueryFullProcessImageName(h, 0, sb, ref len) ? sb.ToString() : null;
             }
-            finally { CloseHandle(h); }
+            finally { Native.CloseHandle(h); }
         }
 
         // The app's own name from its file, read once per app (never on the UI thread).

@@ -583,11 +583,10 @@ namespace MacDock
             menu.Top = Math.Max(area.Top + 4, at.Y - menu.Height - 8);
             menu.Show();
             // Force the menu above the fan inside the topmost band.
-            Action raise = () => { try { if (!menu.IsDisposed && menu.IsHandleCreated) SetWindowPos(menu.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } };
+            Action raise = () => { try { if (!menu.IsDisposed && menu.IsHandleCreated) Native.SetWindowPos(menu.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } };
             raise();
             BeginInvoke(raise);
         }
-        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
 
         static void Open(string path)
         {

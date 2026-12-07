@@ -40,9 +40,6 @@ namespace MacDock
         [DllImport("shlwapi.dll", CharSet = CharSet.Unicode)] static extern int SHCreateStreamOnFileEx(string path, uint mode, uint attributes, bool create, IntPtr template, out IStream stream);
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHCreateItemFromParsingName(string path, IntPtr bind, ref Guid iid, [MarshalAs(UnmanagedType.IUnknown)] out object item);
         [DllImport("ole32.dll")] static extern int CoCreateInstance(ref Guid clsid, IntPtr outer, int context, ref Guid iid, [MarshalAs(UnmanagedType.IUnknown)] out object made);
-        [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint vk);
-        [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h, int id);
-        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
 
         static Guid HandlerFor(string ext)
         {
@@ -105,7 +102,7 @@ namespace MacDock
 
             // Space and Esc must close even after a click has put the keyboard inside the handler's own window.
             keys = new System.Windows.Forms.Timer { Interval = 150 };
-            keys.Tick += (s, e) => HoldKeys(GetForegroundWindow() == Handle);
+            keys.Tick += (s, e) => HoldKeys(Native.GetForegroundWindow() == Handle);
             keys.Start();
         }
 
@@ -156,8 +153,8 @@ namespace MacDock
         {
             if (want == keysHeld || !IsHandleCreated) return;
             keysHeld = want;
-            if (want) { RegisterHotKey(Handle, 2, 0x4000, 0x20); RegisterHotKey(Handle, 3, 0x4000, 0x1B); }
-            else { UnregisterHotKey(Handle, 2); UnregisterHotKey(Handle, 3); }
+            if (want) { Native.RegisterHotKey(Handle, 2, 0x4000, 0x20); Native.RegisterHotKey(Handle, 3, 0x4000, 0x1B); }
+            else { Native.UnregisterHotKey(Handle, 2); Native.UnregisterHotKey(Handle, 3); }
         }
 
         protected override void WndProc(ref Message m)

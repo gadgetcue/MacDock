@@ -26,7 +26,6 @@ namespace MacDock
 
         [StructLayout(LayoutKind.Sequential)] struct LastInput { public uint Size, Time; }
         [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LastInput info);
-        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
 
         sealed class Token { public string Text; public IntPtr Window; public Rectangle Caret; } // Text: ":query"
 
@@ -106,7 +105,7 @@ namespace MacDock
                 IntPtr window = Win32.GetForegroundWindow();
                 if (window == IntPtr.Zero) return null;
                 uint pid;
-                uint thread = GetWindowThreadProcessId(window, out pid);
+                uint thread = Native.GetWindowThreadProcessId(window, out pid);
                 var gui = new GuiInfo(); gui.Size = Marshal.SizeOf(gui);
                 GetGUIThreadInfo(thread, ref gui);
                 var name = new System.Text.StringBuilder(128);
@@ -228,8 +227,6 @@ namespace MacDock
         sealed class SuggestList : Form
         {
             const int Wide = 280, Row = 34, Pad = 6, Radius = 12;
-            [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint vk);
-            [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h, int id);
             static readonly uint[] Keys0 = { 0x0D, 0x09, 0x1B, 0x26, 0x28 }; // Enter, Tab, Esc, Up, Down
 
             List<EmojiItem> items = new List<EmojiItem>();
@@ -278,8 +275,8 @@ namespace MacDock
                 if (on == held) return;
                 held = on;
                 for (int i = 0; i < Keys0.Length; i++)
-                    if (on) RegisterHotKey(Handle, i + 1, i < 3 ? 0x4000u : 0u, Keys0[i]);
-                    else UnregisterHotKey(Handle, i + 1);
+                    if (on) Native.RegisterHotKey(Handle, i + 1, i < 3 ? 0x4000u : 0u, Keys0[i]);
+                    else Native.UnregisterHotKey(Handle, i + 1);
             }
 
             void Redraw()

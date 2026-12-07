@@ -63,7 +63,6 @@ namespace MacDock
 
         // 120 Hz: a worker waits on the compositor (DwmFlush returns once per display refresh) and posts a
         // Step to the UI thread, so animation runs at the monitor's native rate instead of the ~64 Hz WinForms timer.
-        [System.Runtime.InteropServices.DllImport("dwmapi.dll")] static extern int DwmFlush();
         readonly System.Threading.ManualResetEventSlim gate = new System.Threading.ManualResetEventSlim(false);
         volatile bool animating, closing;
         int pendingFrame;
@@ -82,7 +81,6 @@ namespace MacDock
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool AddClipboardFormatListener(IntPtr hwnd);
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool RemoveClipboardFormatListener(IntPtr hwnd);
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr GetClipboardOwner();
-        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
 
         // Spring-driven size of the pill.
         Spring springW = new Spring(IdleW), springH = new Spring(IdleH);
@@ -329,8 +327,6 @@ namespace MacDock
         DateTime lastRaise = DateTime.MinValue;
         Mode lastRaiseMode = Mode.Idle;
 
-        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
-        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out Win32.RECT r);
 
         // Is a visible window above this one over the pill? Hidden helper windows and ones elsewhere on screen don't count:
         // moving above them every 40 ms cost about 4% of a core with the island doing nothing.
@@ -343,7 +339,7 @@ namespace MacDock
             for (IntPtr other = GetWindow(Handle, 3); other != IntPtr.Zero && n < 500; other = GetWindow(other, 3), n++)
             {
                 Win32.RECT r;
-                if (IsWindowVisible(other) && GetWindowRect(other, out r) && pill.IntersectsWith(Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom))) return true;
+                if (Native.IsWindowVisible(other) && Native.GetWindowRect(other, out r) && pill.IntersectsWith(Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom))) return true;
             }
             return false;
         }
@@ -356,7 +352,7 @@ namespace MacDock
                 IslandForm f = live;
                 if (f == null || f.IsDisposed || !f.IsHandleCreated) return IntPtr.Zero;
                 IntPtr h = f.Handle;
-                return IsWindowVisible(h) && (NativeMethods.GetWindowLong(h, -20) & 0x8) != 0 ? h : IntPtr.Zero;
+                return Native.IsWindowVisible(h) && (NativeMethods.GetWindowLong(h, -20) & 0x8) != 0 ? h : IntPtr.Zero;
             }
         }
 

@@ -30,7 +30,6 @@ namespace MacDock
             open.TakeFocus();
         }
 
-        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
 
         readonly float Ds;
         readonly int idleW, idleH, canvasW, canvasH;
@@ -83,7 +82,7 @@ namespace MacDock
             get { CreateParams cp = base.CreateParams; cp.ExStyle |= 0x80000 | 0x80 | 0x8; return cp; } // layered, tool window, topmost
         }
 
-        void TakeFocus() { Activate(); SetForegroundWindow(Handle); Focus(); }
+        void TakeFocus() { Activate(); Native.SetForegroundWindow(Handle); Focus(); }
 
         double lostAt = -1;
 

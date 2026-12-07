@@ -42,9 +42,7 @@ namespace MacDock
                 try
                 {
                     string json;
-                    ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-                    using (var web = new WebClient { Encoding = Encoding.UTF8 })
-                        json = web.DownloadString("https://site.api.espn.com/apis/site/v2/sports/" + path + "/scoreboard");
+                    json = Http.GetString("https://site.api.espn.com/apis/site/v2/sports/" + path + "/scoreboard", HttpWhy.Background);
                     ReadScores(json, team);
                 }
                 catch (Exception ex) { Program.Log("Sports scores: " + ex.Message); }

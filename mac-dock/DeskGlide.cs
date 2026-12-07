@@ -19,16 +19,14 @@ namespace MacDock
         public const int Lead = 32;
         // ...and the motion starts this long after the animations are set up: the hand-over timer may run a tick late.
         public const int Start = 64;
-        [System.Runtime.InteropServices.DllImport("dwmapi.dll")] static extern int DwmFlush();
 
-        [System.Runtime.InteropServices.DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int value, int size);
 
         // Takes a drawn window (with its blur) off the screen or puts it back; nothing about it has to be drawn again.
         public static void Hold(Control w, bool on)
         {
             if (w == null || w.IsDisposed || !w.IsHandleCreated) return;
             int v = on ? 1 : 0;
-            DwmSetWindowAttribute(w.Handle, 13, ref v, 4);
+            Native.DwmSetWindowAttribute(w.Handle, 13, ref v, 4);
             LiveBlur.Cloak(w, on);
         }
 
@@ -37,12 +35,12 @@ namespace MacDock
         // appears is asked for first.
         public static void Swap(FanGpu gpu, bool toGpu, Control real)
         {
-            DwmFlush();
+            Native.DwmFlush();
             if (toGpu) { gpu.Seen(true); Hold(real, true); }
             else { Hold(real, false); if (gpu != null) gpu.Seen(false); }
         }
 
-        public static void Settle() { DwmFlush(); } // just after a refresh
+        public static void Settle() { Native.DwmFlush(); } // just after a refresh
 
         const int Pad = 40; // room for the shadow
 

@@ -17,9 +17,6 @@ namespace MacDock
     {
         const int W = 520, H = 560;
         const double OpenMs = DeskGlide.OpenMs, CloseMs = DeskGlide.CloseMs;
-        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
-        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint process);
-        [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
 
         public static bool Enabled { get { return SetCfg.GetBool("desktop-widget-expand", true); } }
         static DeskExpand open;
@@ -132,7 +129,7 @@ namespace MacDock
             if (g != null) Later(50, () => { if (gpu == g) Drop(); });
             NetFeed feed = DeskNet.Of(item.Type);
             if (feed != null) feed.Want(false, true);
-            Activate(); SetForegroundWindow(Handle);
+            Activate(); Native.SetForegroundWindow(Handle);
             live.Start();
             Program.Log("Widget " + item.Type + " expanded at " + Left + "," + Top + " scale " + scale.ToString("0.###", CultureInfo.InvariantCulture));
         }
@@ -142,7 +139,7 @@ namespace MacDock
         void Dismiss()
         {
             if (closing) return;
-            uint front; GetWindowThreadProcessId(Win32.GetForegroundWindow(), out front);
+            uint front; Native.GetWindowThreadProcessId(Win32.GetForegroundWindow(), out front);
             Program.Log("Widget view " + item.Type + " closing; front process " + front + ", by " + new System.Diagnostics.StackTrace().GetFrame(1).GetMethod().Name);
             closing = true; live.Stop(); frames.Stop();
             if (fx != null) fx.Reset();
@@ -217,7 +214,7 @@ namespace MacDock
         void Live()
         {
             // a press outside closes the view even when it never became the active window
-            bool down = ((GetAsyncKeyState(1) | GetAsyncKeyState(2)) & 0x8000) != 0;
+            bool down = ((Native.GetAsyncKeyState(1) | Native.GetAsyncKeyState(2)) & 0x8000) != 0;
             if (down && !mouseWasDown && !Bounds.Contains(Cursor.Position) && !from.Bounds.Contains(Cursor.Position)) { Dismiss(); return; }
             mouseWasDown = down;
             if (from.IsDisposed) { Dismiss(); return; }
@@ -284,7 +281,7 @@ namespace MacDock
         {
             base.OnDeactivate(e);
             if (!settled) return;
-            if (unchecked(Environment.TickCount - settledAt) < 600) { Later(60, () => { if (!closing) { Activate(); SetForegroundWindow(Handle); } }); return; }
+            if (unchecked(Environment.TickCount - settledAt) < 600) { Later(60, () => { if (!closing) { Activate(); Native.SetForegroundWindow(Handle); } }); return; }
             Dismiss();
         }
         protected override void OnPaintBackground(PaintEventArgs e) { }

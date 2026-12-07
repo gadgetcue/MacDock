@@ -129,7 +129,6 @@ namespace MacDock
 
         [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc proc, IntPtr lParam);
         delegate bool EnumProc(IntPtr hwnd, IntPtr lParam);
-        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
         [DllImport("user32.dll")] static extern int GetClassName(IntPtr hwnd, StringBuilder text, int count);
         static int GetWindowTextLength(IntPtr hwnd) { return NativeMethods.GetWindowTextLength(hwnd); } // no message: safe with frozen apps
 
@@ -141,7 +140,7 @@ namespace MacDock
             var cls = new StringBuilder(64);
             EnumWindows((h, l) =>
             {
-                if (!IsWindowVisible(h) || GetWindowTextLength(h) == 0) return true;
+                if (!Native.IsWindowVisible(h) || GetWindowTextLength(h) == 0) return true;
                 cls.Clear();
                 GetClassName(h, cls, cls.Capacity);
                 if (!anyWindow && cls.ToString() != "Chrome_WidgetWin_1") return true; // Brave, Edge and Chrome windows

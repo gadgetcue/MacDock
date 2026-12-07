@@ -1,4 +1,4 @@
-﻿// Island clipboard shelf: recent copies (text, images, files). Click a row to copy it again, drag it into any app.
+// Island clipboard shelf: recent copies (text, images, files). Click a row to copy it again, drag it into any app.
 // History lasts for one run; full-size pictures wait in scratch\clip, not in memory. Copies marked "exclude from history" (password managers) are skipped.
 // Setting (dock.txt): island-clipboard.
 
@@ -63,7 +63,7 @@ namespace MacDock
             if (!ClipOn) return;
             try
             {
-                uint pid; GetWindowThreadProcessId(GetClipboardOwner(), out pid);
+                uint pid; Native.GetWindowThreadProcessId(GetClipboardOwner(), out pid);
                 if (pid == (uint)System.Diagnostics.Process.GetCurrentProcess().Id) return;
                 ClipEntry entry = null;
                 for (int i = 0; i < 3 && entry == null; i++)

@@ -120,7 +120,6 @@ namespace MacDock
     {
         const int W = 520, Panel = 620, H = 756, Middle = 330;
         const double OpenMs = 320, CloseMs = 260;
-        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
         static DeskStackEdit open;
 
         public static void Open(DeskWindow host)
@@ -241,7 +240,7 @@ namespace MacDock
             landed = true;
             FanGpu shownBy = gpu;
             Later(50, () => { if (gpu == shownBy) Drop(); }); // a close that has already begun has its own
-            Activate(); SetForegroundWindow(Handle);
+            Activate(); Native.SetForegroundWindow(Handle);
             DeckStart();
             Wake();
         }

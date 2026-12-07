@@ -20,7 +20,6 @@ namespace MacDock
         [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point p);
         enum Mode { None, Overview, CloseOverview, Launchpad, CloseLaunchpad, Apps, OnLift }
 
-        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
         [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
         [DllImport("user32.dll")] static extern void mouse_event(uint flags, int dx, int dy, uint data, UIntPtr extra);
@@ -338,7 +337,7 @@ namespace MacDock
             var name = new System.Text.StringBuilder(64);
             GetClassName(h, name, name.Capacity);
             string c = name.ToString();
-            uint pid; GetWindowThreadProcessId(h, out pid);
+            uint pid; Native.GetWindowThreadProcessId(h, out pid);
             return c == "Progman" || c == "WorkerW" || pid == (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
         }
 

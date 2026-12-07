@@ -17,9 +17,6 @@ namespace MacDock
     sealed class LocalSendPopup : Form
     {
         static LocalSendPopup current;
-        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
-        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
-        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int v, int size);
 
         string[] files;
         readonly Form dim;
@@ -90,7 +87,7 @@ namespace MacDock
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            try { int round = 2; DwmSetWindowAttribute(Handle, 33, ref round, 4); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } // DWMWCP_ROUND: smooth corners + shadow on Windows 11
+            try { int round = 2; Native.DwmSetWindowAttribute(Handle, 33, ref round, 4); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } // DWMWCP_ROUND: smooth corners + shadow on Windows 11
         }
 
         protected override void OnDpiChanged(DpiChangedEventArgs e) { base.OnDpiChanged(e); s = e.DeviceDpiNew / 96f; ApplyLayout(); Invalidate(); }
@@ -105,8 +102,8 @@ namespace MacDock
         void Raise()
         {
             Activate();
-            try { SetWindowPos(dim.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x13); SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x13); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } // dim just under the card, both above other topmost windows
-            try { SetForegroundWindow(Handle); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+            try { Native.SetWindowPos(dim.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x13); Native.SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x13); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } // dim just under the card, both above other topmost windows
+            try { Native.SetForegroundWindow(Handle); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         // Quick multicast now, a full subnet scan right after, then a light re-announce every ~6 s while the popup is open.

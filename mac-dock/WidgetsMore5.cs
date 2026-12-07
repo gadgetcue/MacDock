@@ -357,7 +357,6 @@ namespace MacDock
         [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
         [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool LookupPrivilegeValue(string system, string name, out long luid);
         [DllImport("advapi32.dll", SetLastError = true)] static extern bool AdjustTokenPrivileges(IntPtr token, bool disableAll, ref Privilege state, int len, IntPtr prev, IntPtr need);
-        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
 
         public override string Id { get { return "power"; } }
         public override string Name { get { return "Power Menu"; } }
@@ -384,7 +383,7 @@ namespace MacDock
                     var p = new Privilege { Count = 1, Attributes = 2 };
                     if (LookupPrivilegeValue(null, "SeShutdownPrivilege", out p.Luid)) AdjustTokenPrivileges(token, false, ref p, 0, IntPtr.Zero, IntPtr.Zero);
                 }
-                finally { CloseHandle(token); }
+                finally { Native.CloseHandle(token); }
             if (!ExitWindowsEx(flags, 0x80000000)) Program.Log("power: ExitWindowsEx failed " + Marshal.GetLastWin32Error()); // never forced: apps may ask to save
         }
 

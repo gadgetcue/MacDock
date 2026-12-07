@@ -15,10 +15,6 @@ namespace MacDock
         [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr hwnd, IntPtr dc);
         [DllImport("user32.dll")] static extern int FillRect(IntPtr dc, ref RECT r, IntPtr brush);
         [DllImport("gdi32.dll")] static extern IntPtr CreateSolidBrush(int color);
-        [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
-        [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr obj);
-        [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
-        [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
         [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr dst, int x, int y, int w, int h, IntPtr src, int sx, int sy, int rop);
         [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
 
@@ -90,8 +86,8 @@ namespace MacDock
 
         void FreeFilm()
         {
-            if (film != IntPtr.Zero) DeleteObject(film);
-            if (filmBack != IntPtr.Zero) DeleteObject(filmBack);
+            if (film != IntPtr.Zero) Native.DeleteObject(film);
+            if (filmBack != IntPtr.Zero) Native.DeleteObject(filmBack);
             film = filmBack = IntPtr.Zero;
         }
 
@@ -101,9 +97,9 @@ namespace MacDock
             int at = off, top = Math.Max(0, -at), bottom = Math.Min(viewH, filmH - at);
             if (top > 0) { var r = new RECT { R = viewW, B = Math.Min(viewH, top) }; FillRect(dc, ref r, filmBack); }
             if (bottom < viewH) { var r = new RECT { T = Math.Max(0, bottom), R = viewW, B = viewH }; FillRect(dc, ref r, filmBack); }
-            IntPtr mem = CreateCompatibleDC(dc), old = SelectObject(mem, film);
+            IntPtr mem = Native.CreateCompatibleDC(dc), old = Native.SelectObject(mem, film);
             if (bottom > top) BitBlt(dc, 0, top, Math.Min(viewW, filmW), bottom - top, mem, 0, at + top, 0x00CC0020);
-            SelectObject(mem, old); DeleteDC(mem);
+            Native.SelectObject(mem, old); Native.DeleteDC(mem);
         }
 
         // Vsync thread: touches only the physics, the picture and the window's DC.

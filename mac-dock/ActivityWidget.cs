@@ -131,7 +131,6 @@ namespace MacDock
     static class ProcessList
     {
         [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
-        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
         [DllImport("kernel32.dll")] static extern bool GetProcessTimes(IntPtr h, out long created, out long exited, out long kernel, out long user);
 
         static readonly string[] Critical = { "System", "Idle", "Registry", "Secure System", "Memory Compression", "smss", "csrss", "wininit", "winlogon", "services", "lsass", "dwm", "fontdrvhost" };
@@ -144,7 +143,7 @@ namespace MacDock
             if (h == IntPtr.Zero) return false;
             long x, k, u;
             bool ok = GetProcessTimes(h, out born, out x, out k, out u);
-            CloseHandle(h);
+            Native.CloseHandle(h);
             busy = k + u;
             return ok;
         }
@@ -388,7 +387,7 @@ namespace MacDock
             if (o >= 1 && sk >= 1 && !sized.IsRunning) anim.Stop();
         }
 
-        static double Ease(double k) { k = Math.Max(0, Math.Min(1, k)); return 1 - Math.Pow(1 - k, 3); }
+        static double Ease(double k) { return Tokens.EaseOut(k); }
         static int Mix(int a, int b, double k) { return a + (int)Math.Round((b - a) * k); }
 
         // "rising": 1 at the start of the opening, 0 once landed.

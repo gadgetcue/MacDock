@@ -562,7 +562,6 @@ namespace MacDock
         [DllImport("kernel32.dll")] static extern IntPtr CreateToolhelp32Snapshot(uint f, uint pid);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool Process32FirstW(IntPtr h, ref PROCENTRY e);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool Process32NextW(IntPtr h, ref PROCENTRY e);
-        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
 
         // Adds the children of processes already in the tree; true while any of them is alive.
         static bool Grow(HashSet<int> tree)
@@ -575,7 +574,7 @@ namespace MacDock
                 var e = new PROCENTRY { dwSize = (uint)Marshal.SizeOf(typeof(PROCENTRY)) };
                 for (bool ok = Process32FirstW(snap, ref e); ok; ok = Process32NextW(snap, ref e)) all.Add(new KeyValuePair<int, int>((int)e.th32ProcessID, (int)e.th32ParentProcessID));
             }
-            finally { CloseHandle(snap); }
+            finally { Native.CloseHandle(snap); }
             for (bool added = true; added; )
             {
                 added = false;
@@ -748,7 +747,7 @@ namespace MacDock
                     if (h == IntPtr.Zero) continue;
                     var sb = new StringBuilder(1024); int size = sb.Capacity;
                     bool ok = QueryFullProcessImageName(h, 0, sb, ref size);
-                    CloseHandle(h);
+                    Native.CloseHandle(h);
                     if (ok && Under(sb.ToString(), dir)) return p.ProcessName;
                 }
             }
