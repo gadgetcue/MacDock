@@ -67,7 +67,7 @@ namespace MacDock
                 "Launchpad|Every app in one grid. Swipe with four fingers or use the shortcut.",
                 "Spotlight|Search apps and files from anywhere.",
                 "Menu bar & island|Control Center, notifications, tray icons and live status.",
-                "Mission Control|See every window at once and switch spaces." },
+                "Mission Control|See every open window at once and jump to one." },
             new[] { "Quick setup tips",
                 "Pin apps|Drag any app or folder onto the Dock. Right-click an icon for options.",
                 "Make it yours|Open MacDock Settings from the menu bar for size, theme and icons.",

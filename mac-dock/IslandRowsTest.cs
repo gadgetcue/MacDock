@@ -26,7 +26,6 @@ namespace MacDock
             rowsTimer.Start();
         }
 
-        string Front(int row) { return OnRow(row, () => stackId); }
 
         // Opens the "Widget rows" picker with a click and chooses an entry in its list, as a user does.
         bool PickRows(int index)

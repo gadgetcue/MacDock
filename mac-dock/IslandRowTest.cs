@@ -8,8 +8,6 @@ namespace MacDock
 {
     sealed partial class IslandForm
     {
-        List<NotificationInfo> demoRows;
-        int rowStep = -1;
         double rowAt;
 
         void StartRowTest(double now)

@@ -1,0 +1,80 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    SDK-style project for IDEs (Visual Studio, Rider, VS Code) and "dotnet build".
+    build.ps1 stays the reference build: it needs no SDK, and CI runs both.
+    Self-test and benchmark tools (*Test.cs, *Bench.cs) are left out unless you build with -p:SelfTest=true.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <RootNamespace>MacDock</RootNamespace>
+    <AssemblyName>MacDock</AssemblyName>
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- The code is kept C# 5 compatible so the .NET Framework csc fallback in build.ps1 still works. -->
+    <LangVersion>5</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Deterministic>true</Deterministic>
+    <Optimize>true</Optimize>
+    <ApplicationIcon>macdock.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <WinMetadata>$(WINDIR)\System32\WinMetadata</WinMetadata>
+    <DefineConstants Condition="'$(SelfTest)' == 'true'">$(DefineConstants);SELFTEST</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <Compile Remove="*Test.cs;*Bench.cs" Condition="'$(SelfTest)' != 'true'" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="localsend.png" LogicalName="localsend.png" />
+    <EmbeddedResource Include="aerial_catalog.txt" LogicalName="aerial_catalog.txt" />
+    <EmbeddedResource Include="emoji\NotoColorEmoji.ttf" LogicalName="emoji.ttf" />
+    <EmbeddedResource Include="emoji\emoji-test.txt" LogicalName="emoji.txt" />
+    <EmbeddedResource Include="emoji\LICENSE-NotoColorEmoji.txt" LogicalName="emoji-license.txt" />
+    <EmbeddedResource Include="memoji\memoji.zip" LogicalName="memoji.zip" />
+    <EmbeddedResource Include="memoji\LICENSE-Tapback-Memojis.txt" LogicalName="memoji-license.txt" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="Microsoft.VisualBasic" />
+    <Reference Include="System.Data" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+    <Reference Include="System.Management" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.Numerics" />
+    <Reference Include="System.Runtime" />
+    <Reference Include="System.Runtime.InteropServices.WindowsRuntime" />
+    <Reference Include="System.Security" />
+    <Reference Include="System.Speech" />
+    <Reference Include="System.Web.Extensions" />
+    <Reference Include="System.Xaml" />
+    <Reference Include="PresentationCore" />
+    <Reference Include="PresentationFramework" Aliases="pf" />
+    <Reference Include="WindowsBase" />
+    <Reference Include="UIAutomationClient" />
+    <Reference Include="UIAutomationTypes" />
+  </ItemGroup>
+
+  <!-- WinRT metadata (live blur, media, Bluetooth, notifications), as build.ps1 references it. -->
+  <ItemGroup>
+    <Reference Include="Windows.Foundation"><HintPath>$(WinMetadata)\Windows.Foundation.winmd</HintPath><Private>false</Private></Reference>
+    <Reference Include="Windows.UI"><HintPath>$(WinMetadata)\Windows.UI.winmd</HintPath><Private>false</Private></Reference>
+    <Reference Include="Windows.Graphics"><HintPath>$(WinMetadata)\Windows.Graphics.winmd</HintPath><Private>false</Private></Reference>
+    <Reference Include="Windows.Media"><HintPath>$(WinMetadata)\Windows.Media.winmd</HintPath><Private>false</Private></Reference>
+    <Reference Include="Windows.Storage"><HintPath>$(WinMetadata)\Windows.Storage.winmd</HintPath><Private>false</Private></Reference>
+    <Reference Include="Windows.Devices"><HintPath>$(WinMetadata)\Windows.Devices.winmd</HintPath><Private>false</Private></Reference>
+    <Reference Include="Windows.ApplicationModel"><HintPath>$(WinMetadata)\Windows.ApplicationModel.winmd</HintPath><Private>false</Private></Reference>
+    <Reference Include="Windows.Management"><HintPath>$(WinMetadata)\Windows.Management.winmd</HintPath><Private>false</Private></Reference>
+    <Reference Include="Windows.Networking"><HintPath>$(WinMetadata)\Windows.Networking.winmd</HintPath><Private>false</Private></Reference>
+    <Reference Include="Windows.System"><HintPath>$(WinMetadata)\Windows.System.winmd</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

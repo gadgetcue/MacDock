@@ -71,3 +71,6 @@ mac-dock-rs/*.ps1.bak
 mac-dock-rs/deploy-csharp-fix.ps1
 mac-dock-rs/install-csharp-here.ps1
 !mac-dock/memoji/memoji.zip
+
+# build.ps1 output
+out/

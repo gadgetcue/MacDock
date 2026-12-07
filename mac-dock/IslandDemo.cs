@@ -3,6 +3,7 @@
 // nothing is saved to settings.
 
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
@@ -16,6 +17,11 @@ namespace MacDock
         bool demo;
         bool demoNoRows;     // "corners": the panel as with no notifications
         float demoDs; // "demo100": lay the island out as at 100% display scaling while the test runs
+        List<NotificationInfo> demoRows; // stand-in notification rows while a row test runs (IslandRowTest.cs); null otherwise
+        int rowStep = -1;
+        double stepStart; // when the current frame started (SlowTick, Pace); also read by IslandBench.cs
+
+        string Front(int row) { return OnRow(row, () => stackId); }
 
         static string DemoDir { get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "scratch"); } }
 
@@ -166,7 +172,9 @@ namespace MacDock
             if (CornerTick(now)) return;
             if (TimerTestTick(now)) return;
             if (tourStep >= 0) { TourTick(now); return; }
+#if SELFTEST
             if (rowStep >= 0) { RowTestTick(now); return; }
+#endif
             if (demoStart < 0)
             {
                 if (now - demoPolled < 0.5) return;
@@ -187,13 +195,17 @@ namespace MacDock
                 if (!Enabled || mode != Mode.Idle) return;
                 if (what == "expand") { StartExpandTest(); return; }
                 if (what == "picker") { CheckPicker(); return; }
+#if SELFTEST
                 if (what == "rows") { StartRowsTest(); return; }
                 if (what == "strip") { StartStripTest(); return; }
+#endif
                 if (what == "wheel") { StartWheelTest(); return; }
                 if (what == "timer") { StartTimerTest(now); return; }
                 if (what == "cctimer") { OpenTimerFromTile(); return; }
+#if SELFTEST
                 if (what == "typing") { StartTypingTest(); return; }
                 if (what == "reminders") { StartRemindersTest(); return; }
+#endif
                 if (what == "siri" || what.StartsWith("siri:")) { SiriTest(what.Length > 5 ? what.Substring(5) : ""); return; }
                 if (what.StartsWith("tour")) { StartTour(now); return; }
                 if (what.StartsWith("card:")) { oneId = what.Substring(5); oneStart = now; SelectTab(0); mode = Mode.Panel; lastHover = DateTime.Now.AddSeconds(30); Wake(); return; }
@@ -201,7 +213,9 @@ namespace MacDock
                 if (what == "popups") { popStart = now; popStep = 0; return; }
                 if (what == "icons") { SaveIconSheet(Path.Combine(DemoDir, "island-icons.png")); return; }
                 if (what == "clicks") { clickProbe = true; probeStart = now; probeAt = now + 1.5; probeCard = probePhase = 0; SelectTab(0); mode = Mode.Panel; lastHover = DateTime.Now.AddSeconds(30); Wake(); return; }
+#if SELFTEST
                 if (what == "swiperow") { StartRowTest(now); return; }
+#endif
                 demoStart = now; demoStage = 0; demo = true;
                 SelectTab(0); mode = Mode.Panel; lastHover = DateTime.Now.AddSeconds(30);
                 Wake();

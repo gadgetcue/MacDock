@@ -271,7 +271,9 @@ namespace MacDock
         // kind: what is moving, or null at rest.
         void Pace(string kind)
         {
+#if SELFTEST
             BenchFrame(); BenchKind(kind);
+#endif
             if (paceLogs >= 200) return;
             double t = IslandTime.Now;
             if (kind != null && (paceKind == null || kind == paceKind))

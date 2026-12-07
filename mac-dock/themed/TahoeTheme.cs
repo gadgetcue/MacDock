@@ -10,7 +10,8 @@ static class TahoeTheme
 {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool SystemParametersInfo(uint a, uint b, string c, uint d);
     [DllImport("user32.dll")] static extern bool SystemParametersInfo(uint a, uint b, IntPtr c, uint d);
-    const string Src = @"D:\#AI workflows\Claude work\Tahoe-download\ready";
+    // Folder with the downloaded wallpaper and cursor files: TAHOE_SRC, else a "tahoe" folder next to the exe.
+    static readonly string Src = Environment.GetEnvironmentVariable("TAHOE_SRC") ?? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "tahoe");
     static readonly string Dst = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"MacDock\tahoe");
     static readonly string Backup = Path.Combine(Dst, "backup.txt");
     static readonly string[,] Map = {

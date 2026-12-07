@@ -447,11 +447,12 @@ Measured on the v1.5 build on Windows 11 (1920x1080) with the dock idle: **~7-43
 Requires only Windows 10/11:
 
 ```
-cd mac-dock
-build.bat
+powershell -File mac-dock\build.ps1
 ```
 
-`build.bat` builds and deploys the live copy to `%LOCALAPPDATA%\MacDock\MacDock.exe` (flat folder); no exe stays in `mac-dock/`. To package the installer, run `installer\build-setup.ps1 -Exe <path to a built MacDock.exe>`. Run `restore-taskbar.bat` if the taskbar stays hidden.
+That builds `out\MacDock.exe` and installs nothing. `mac-dock\build.ps1 -Tests` builds the tests into `out\tests\MacDock.Tests.exe`. `mac-dock\MacDock.csproj` opens the project in an IDE.
+
+`mac-dock\build.bat` builds and deploys the live copy to `%LOCALAPPDATA%\MacDock\MacDock.exe` (flat folder); no exe stays in `mac-dock/`. To package the installer, run `installer\build-setup.ps1 -Exe <path to a built MacDock.exe>`. Run `restore-taskbar.bat` if the taskbar stays hidden.
 
 ## Configuration
 Edit `mac-dock/dock.txt`. Lines starting with `#` are ignored; `Label | target` sets a custom name; `---` starts the right-hand section; `@hide-taskbar on|off` toggles the taskbar.

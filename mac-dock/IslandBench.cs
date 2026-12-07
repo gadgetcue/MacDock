@@ -13,7 +13,7 @@ namespace MacDock
     {
         List<double>[] benchData; // open: gap, paint, step, first; close: the same
         int benchPhase = -1;
-        double stepStart, benchLast;
+        double benchLast;
         bool benchFirst;
 
         void BenchFrame()

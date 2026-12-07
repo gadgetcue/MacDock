@@ -1,0 +1,57 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build MacDock.exe (release)
+        shell: pwsh
+        run: ./mac-dock/build.ps1
+
+      - name: Build with self-test tools
+        shell: pwsh
+        run: ./mac-dock/build.ps1 -SelfTest -Out out/selftest/MacDock.exe
+
+      - name: Build and run tests
+        shell: pwsh
+        run: |
+          ./mac-dock/build.ps1 -Tests
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          ./out/tests/MacDock.Tests.exe
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Checksums
+        shell: pwsh
+        run: |
+          $h = (Get-FileHash out/MacDock.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$h  MacDock.exe" | Set-Content out/SHA256SUMS.txt
+          Get-Content out/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MacDock
+          path: |
+            out/MacDock.exe
+            out/SHA256SUMS.txt
+
+  # The SDK-style project for IDEs. Not yet the release build; kept green here so it doesn't rot.
+  csproj:
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: dotnet build
+        run: dotnet build mac-dock/MacDock.csproj -c Release
