@@ -448,6 +448,9 @@ namespace MacDock
 
         static void Trigger()
         {
+#if !SELFTEST
+            return; // test hook: only in -SelfTest builds
+#else
             string f = Path.Combine(Scratch, "widgets.trigger");
             if (!File.Exists(f)) return;
             string[] lines;
@@ -483,6 +486,7 @@ namespace MacDock
                     foreach (DeskWindow w in windows) Program.Log("Widget " + w.Item.Id + " " + w.Item.Type + " " + w.Item.Size + " at " + w.Bounds);
                 }
             }
+#endif
         }
     }
 

@@ -34,12 +34,13 @@ namespace MacDock
         [DllImport("user32.dll")] static extern void DisableProcessWindowsGhosting();
 
         // Starts the replacement instance directly (no cmd.exe chain). "--wait" lets this one exit first.
+        // Handoff (keep the taskbar hidden on exit) is set only once a replacement really started: if both spawns fail, this
+        // instance's exit must still bring the taskbar back.
         internal static bool Relaunch()
         {
-            TaskbarControl.Handoff = true;
             string exe = Application.ExecutablePath;
-            if (SpawnDetached(exe, "--wait")) return true;
-            try { Process.Start(new ProcessStartInfo(exe, "--wait --detached") { UseShellExecute = false }); return true; }
+            if (SpawnDetached(exe, "--wait")) { TaskbarControl.Handoff = true; return true; }
+            try { Process.Start(new ProcessStartInfo(exe, "--wait --detached") { UseShellExecute = false }); TaskbarControl.Handoff = true; return true; }
             catch (Exception ex) { Program.Log(ex); return false; }
         }
 
@@ -215,8 +216,15 @@ namespace MacDock
             }
 
             bool created;
-            using (new System.Threading.Mutex(true, "MacDockSingleInstance", out created))
+            using (var single = new System.Threading.Mutex(true, "MacDockSingleInstance", out created))
             {
+                // A replacement ("--wait") must not give up while the old instance is still shutting down (a crash report can
+                // hold it for many seconds): wait for the lock instead of exiting, or the user is left with no dock at all.
+                if (!created && args.Any(a => a.Equals("--wait", StringComparison.OrdinalIgnoreCase)))
+                {
+                    try { created = single.WaitOne(30000); } catch (System.Threading.AbandonedMutexException) { created = true; }
+                    if (!created) { Log("RELAUNCH gave up: previous instance still holds the lock after 30 s"); TaskbarControl.ForceRestore(); }
+                }
                 if (!created) return;
                 try { DisableProcessWindowsGhosting(); } catch { } // a busy UI thread must never get a "Not responding" ghost that Windows (or a click) can end
                 Application.EnableVisualStyles();
@@ -1062,7 +1070,7 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
         {
             BaseSize = Math.Max(28, Math.Min(88, size));
             MaxScale = Math.Max(1.0, Math.Min(2.2, magnify));
-            try { File.WriteAllText(SizeFile, "size=" + BaseSize + "\nmagnify=" + MaxScale.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\n"); } catch { }
+            try { SettingsStore.WriteText(SizeFile, "size=" + BaseSize + "\nmagnify=" + MaxScale.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\n"); } catch { }
             Program.Mark = "Activate:closing-preview"; if (preview != null) preview.Close(); Program.Mark = "Activate:preview-closed";
             bool bigger = FitIconSource();
             FitCanvas();
@@ -1095,8 +1103,10 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
             { var warm = new Timer { Interval = 4000 }; warm.Tick += (s, e) => { warm.Stop(); warm.Dispose(); Item fo = items.FirstOrDefault(x => x.Kind == Kind.Folder); if (fo != null) DownloadsFan.Warm(Environment.ExpandEnvironmentVariables(fo.Target)); }; warm.Start(); } // first folder click opens without a cold start
             CaptureCleanup.Start(); // auto delete of old captures
             Saver.Start(); // screensaver idle check
+#if SELFTEST
             // Test hook: a line in mac-dock\scratch\click.trigger names a dock item (part of its target); the dock clicks it, like the user would.
             { var trig = new Timer { Interval = 400 }; trig.Tick += (s, e) => { try { string tf = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "scratch", "click.trigger"); if (!File.Exists(tf)) return; string want = File.ReadAllText(tf).Trim(); File.Delete(tf); if (want.StartsWith("@panel:")) { Program.Log("TRIGGER panel " + want.Substring(7)); foreach (var tb in Application.OpenForms.OfType<TopBar>().ToList()) { tb.OpenPanel(want.Substring(7)); break; } return; } if (want.StartsWith("@record")) { Program.Log("TRIGGER " + want); ScreenCapture.RecordTrigger(want); return; } if (want.StartsWith("@screensaver")) { Saver.Trigger(want); return; } if (want.StartsWith("@quicklook:")) { Program.Log("TRIGGER quicklook"); QuickLook.Show(want.Substring(11)); return; } if (want == "@pcmanager") { PCManagerApp.OpenWindow(); return; } if (want == "@calculator") { CalculatorApp.OpenWindow(); return; } if (want == "@reminders") { RemindersApp.OpenWindow(); return; } if (want == "@calendarapp") { CalendarApp.OpenWindow(); return; } if (want == "@notes") { NotesApp.OpenWindow(); return; } if (want == "@stage") { StageManager.Set(!StageManager.On); return; } if (want == "@play") { Program.Log("TRIGGER @play"); MediaFeed.TogglePlayPause(); return; } if (want.StartsWith("@gesture:", StringComparison.OrdinalIgnoreCase)) { Program.Log("TRIGGER " + want); GestureActions.Trigger(want.Substring(9)); return; } if (want.StartsWith("@ccmedia:")) { GlassPanel.MediaTrigger(want.Substring(9)); return; } if (want == "@whatsnew") { WhatsNewForm.Open(); return; } if (want == "@settings-close") { SettingsForm.CloseForTest(); return; } if (want.StartsWith("@settings:")) { Program.Log("TRIGGER settings page " + want.Substring(10)); SettingsForm.ShowSettings(want.Substring(10)); return; } if (want == "@settings") { Program.Log("TRIGGER settings"); SettingsForm.ShowSettings(); Program.Log("TRIGGER settings done"); return; } Item hit = items.FirstOrDefault(x => x.Target != null && x.Target.IndexOf(want, StringComparison.OrdinalIgnoreCase) >= 0); Program.Log("TRIGGER click " + want + " -> " + (hit == null ? "none" : hit.Target)); if (hit != null) { var tsw = Stopwatch.StartNew(); Activate(hit); Program.Log("TRIGGER activate took " + tsw.ElapsedMilliseconds + " ms"); } } catch (Exception ex) { Program.Log(ex); } }; trig.Start(); }
+#endif
 
             Program.T("ctor-a"); LoadConfig(); Program.T("ctor-config");
             ApplyTaskbarSetting(); Program.T("ctor-taskbar");
@@ -3156,8 +3166,7 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
             {
                 foreach (IntPtr h in it.Handles)
                 {
-                    uint pid;
-                    NativeMethods.GetWindowThreadProcessId(h, out pid);
+                    uint pid = AppPidOf(h);
                     if (pid != 0) pids.Add(pid);
                 }
             }
@@ -3183,11 +3192,41 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
                 {
                     using (var p = Process.GetProcessById((int)pid))
                     {
+                        if (ForceCloseRefused(p.ProcessName)) { Program.Log("FORCECLOSE refused " + p.ProcessName + " pid=" + pid); continue; }
                         p.Kill();
                     }
                 }
-                catch { }
+                catch (Exception ex) { Program.Log("FORCECLOSE pid=" + pid + ": " + ex.Message); }
             }
+        }
+
+        // Processes that own windows for many apps, or that Windows needs: killing them closes far more than the one app
+        // (explorer.exe owns every File Explorer window and the desktop; ApplicationFrameHost frames every Store app).
+        static readonly string[] forceCloseRefused = { "explorer", "applicationframehost", "dwm", "csrss", "winlogon", "wininit", "services", "lsass", "svchost", "sihost", "shellexperiencehost", "startmenuexperiencehost", "searchhost", "textinputhost", "ctfmon", "system", "registry", "fontdrvhost", "macdock" };
+        internal static bool ForceCloseRefused(string processName)
+        {
+            foreach (string n in forceCloseRefused) if (string.Equals(processName, n, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
+        // The process that really owns a window. A Store app's top window belongs to ApplicationFrameHost; the app itself owns a
+        // child window (its CoreWindow), so the first child from another process is the app.
+        static uint AppPidOf(IntPtr h)
+        {
+            uint pid;
+            NativeMethods.GetWindowThreadProcessId(h, out pid);
+            if (pid == 0) return 0;
+            string name = "";
+            try { using (var p = Process.GetProcessById((int)pid)) name = p.ProcessName; } catch { return pid; }
+            if (!name.Equals("ApplicationFrameHost", StringComparison.OrdinalIgnoreCase)) return pid;
+            uint app = 0, host = pid;
+            NativeMethods.EnumChildWindows(h, (c, l) =>
+            {
+                uint cp; NativeMethods.GetWindowThreadProcessId(c, out cp);
+                if (cp != 0 && cp != host) { app = cp; return false; }
+                return true;
+            }, IntPtr.Zero);
+            return app; // 0 when the app is suspended and has no child yet: nothing to close safely
         }
         protected override void OnDragEnter(DragEventArgs e)
         {

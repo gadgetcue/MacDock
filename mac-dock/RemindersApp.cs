@@ -79,7 +79,7 @@ namespace MacDock
 
         static void SaveLists(IEnumerable<string> lists)
         {
-            try { Directory.CreateDirectory(AppPaths.DataDir); File.WriteAllLines(ListsFile, lists.Where(x => x != Home).ToArray()); }
+            try { Directory.CreateDirectory(AppPaths.DataDir); SettingsStore.WriteLines(ListsFile, lists.Where(x => x != Home).ToArray()); }
             catch (Exception ex) { Program.Log(ex); }
         }
 

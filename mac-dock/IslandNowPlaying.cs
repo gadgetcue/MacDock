@@ -39,7 +39,7 @@ namespace MacDock
         {
             string key = Key(m);
             if (!List.Remove(key)) List.Add(key);
-            try { File.WriteAllLines(File_, List.ToArray(), new UTF8Encoding(false)); }
+            try { SettingsStore.WriteLines(File_, List.ToArray(), new UTF8Encoding(false)); }
             catch (Exception e) { Program.Log("Favourites: " + e.Message); }
         }
     }

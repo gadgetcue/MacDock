@@ -510,7 +510,7 @@ namespace MacDock
         {
             IslandCalc.Updated -= Arrived;
             watch.Dispose();
-            try { System.IO.Directory.CreateDirectory(AppPaths.DataDir); System.IO.File.WriteAllLines(TapeFile, DeskArt.Sums.ToArray()); }
+            try { System.IO.Directory.CreateDirectory(AppPaths.DataDir); SettingsStore.WriteLines(TapeFile, DeskArt.Sums.ToArray()); }
             catch (Exception ex) { Program.Log(ex); }
             if (inst == this) inst = null;
             base.OnFormClosed(e);

@@ -2614,7 +2614,7 @@ namespace MacDock
 
         static void Save()
         {
-            try { System.IO.File.WriteAllLines(FilePath, map.Select(kv => kv.Value + "\t" + kv.Key).ToArray()); }
+            try { SettingsStore.WriteLines(FilePath, map.Select(kv => kv.Value + "\t" + kv.Key).ToArray()); }
             catch (Exception ex) { Program.Log(ex); }
         }
 
@@ -2660,7 +2660,7 @@ namespace MacDock
         public static void SetHidden(string folder, bool hide)
         {
             if (folder == null || !(hide ? Hidden().Add(folder) : Hidden().Remove(folder))) return;
-            try { System.IO.File.WriteAllLines(HiddenPath, Hidden().ToArray()); }
+            try { SettingsStore.WriteLines(HiddenPath, Hidden().ToArray()); }
             catch (Exception ex) { Program.Log(ex); }
         }
 
@@ -2682,7 +2682,7 @@ namespace MacDock
         public static void SetAppHidden(string target, bool hide)
         {
             if (target == null || !(hide ? HiddenApps().Add(target) : HiddenApps().Remove(target))) return;
-            try { System.IO.File.WriteAllLines(HiddenAppsPath, HiddenApps().ToArray()); }
+            try { SettingsStore.WriteLines(HiddenAppsPath, HiddenApps().ToArray()); }
             catch (Exception ex) { Program.Log(ex); }
         }
 
@@ -2727,7 +2727,7 @@ namespace MacDock
 
         static void Save()
         {
-            try { System.IO.File.WriteAllLines(FilePath, keys.ToArray()); }
+            try { SettingsStore.WriteLines(FilePath, keys.ToArray()); }
             catch (Exception ex) { Program.Log(ex); }
         }
 
@@ -2888,7 +2888,7 @@ namespace MacDock
             {
                 Load();
                 mode = value;
-                try { System.IO.File.WriteAllText(SortPath, mode); } catch (Exception ex) { Program.Log(ex); }
+                try { SettingsStore.WriteText(SortPath, mode); } catch (Exception ex) { Program.Log(ex); }
             }
         }
 
@@ -2904,6 +2904,6 @@ namespace MacDock
         {
             Load();
             order = newOrder;
-            try { System.IO.File.WriteAllLines(OrderPath, order.ToArray()); } catch (Exception ex) { Program.Log(ex); }
+            try { SettingsStore.WriteLines(OrderPath, order.ToArray()); } catch (Exception ex) { Program.Log(ex); }
         }
     }}

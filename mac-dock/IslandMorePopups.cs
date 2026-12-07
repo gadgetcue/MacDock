@@ -368,6 +368,9 @@ namespace MacDock
 
         void PopTrigger()
         {
+#if !SELFTEST
+            return; // test hook: only in -SelfTest builds
+#else
             string file = Path.Combine(DemoDir, "popup.trigger");
             if (!File.Exists(file)) return;
             string what;
@@ -408,6 +411,7 @@ namespace MacDock
                 };
                 t.Start();
             });
+#endif
         }
     }
 

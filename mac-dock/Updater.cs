@@ -1,5 +1,5 @@
 // "Check for Updates..." : compares the running version with the latest GitHub release, downloads its installer to
-// Downloads, checks the SHA-256 the release states, and runs it only when the person clicks Install. The dock never
+// %LOCALAPPDATA%\MacDockUpdates, checks the SHA-256 the release states and its Authenticode signature, and runs it only when the person clicks Install. The dock never
 // renames or replaces its own exe. Settings live in %APPDATA%\MacDock, which the installer does not touch.
 using System;
 using System.Collections.Generic;
@@ -20,6 +20,14 @@ namespace MacDock
         const string Downloads = "https://github.com/gadgetcue/MacDock/releases/download/";
         const string Setup = "MacDock-Setup.exe";
         static int busy;
+
+        // The publisher every installer must be signed by: a certificate thumbprint or the exact "CN=..." of the signing
+        // certificate. While empty (releases are not signed yet) the checksum is the only check, and the Install question
+        // says so. Once set, an installer that is unsigned or signed by anyone else is refused.
+        internal const string Publisher = "";
+
+        // Not Downloads: a folder only MacDock writes to, so nothing can be planted next to the installer before it runs.
+        static string UpdateDir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MacDockUpdates"); } }
 
         internal sealed class Release { public string Tag, Url, Sha, SumsUrl; }
 
@@ -107,7 +115,7 @@ namespace MacDock
             if (r.Sha == null) throw new Exception("the release states no SHA-256 for the installer");
 
             UpdateToast.Post("Downloading MacDock " + latest + "…", 600);
-            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+            string dir = UpdateDir;
             Directory.CreateDirectory(dir);
             string file = Path.Combine(dir, "MacDock-Setup-" + latest + ".exe");
             if (!File.Exists(file) || !Matches(file, r.Sha))
@@ -126,10 +134,27 @@ namespace MacDock
         // Nothing runs unless the person clicks Yes (No is the default button).
         internal static void Offer(string file, string version, string sha)
         {
-            if (MacBox.Show("MacDock " + version + " is downloaded and its checksum matches.\n\n" + file + "\n\nInstall it now? Your pins and settings are kept.",
+            string trust = Trust(file, Publisher);
+            if (MacBox.Show("MacDock " + version + " is downloaded and its checksum matches.\n\n" + trust + "\n\n" + file + "\n\nInstall it now? Your pins and settings are kept.",
                 "MacDock Update", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2, (MessageBoxOptions)0x40000) != DialogResult.Yes) return;
             if (!Matches(file, sha)) throw new Exception("the installer changed after it was checked");
+            Trust(file, Publisher); // again, right before it runs
             Process.Start(new ProcessStartInfo(file) { UseShellExecute = true });
+        }
+
+        // A line for the Install question; throws (and deletes nothing) when a pinned publisher doesn't match.
+        internal static string Trust(string file, string publisher)
+        {
+            Authenticode.Result a = Authenticode.Check(file);
+            Program.Log("update: signature " + (a.Signed ? (a.Trusted ? "valid" : "INVALID 0x" + a.Code.ToString("X8")) + " " + a.Subject : "none"));
+            if (!string.IsNullOrEmpty(publisher))
+            {
+                if (!Authenticode.SignedBy(a, publisher))
+                    throw new Exception(a.Signed ? "the installer is not signed by MacDock's publisher (" + (a.Subject ?? "unknown") + ")" : "the installer is not signed");
+                return "Signed by " + a.Subject + ".";
+            }
+            if (a.Signed && !a.Trusted) throw new Exception("the installer's signature is not valid");
+            return a.Trusted ? "Signed by " + a.Subject + "." : "This installer is not signed. Only its published checksum was checked.";
         }
     }
 }

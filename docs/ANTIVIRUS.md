@@ -6,7 +6,7 @@ What we do to look and behave like normal software:
 - Per-user install, no admin, no UAC prompt (`asInvoker` manifest). Files go to `%LOCALAPPDATA%\MacDock`.
 - Real exe metadata (company, description, product, version) and an icon in every build.
 - Start at sign-in is opt-in (setup question or Settings toggle; silent and zip installs leave it off). Only then does MacDock add one per-user Run entry (Task Manager > Startup apps) and one per-user logon task, `MacDockLogon`, so the dock starts before Windows works through its slow Run queue. The task runs only at your sign-in, never repeats, and needs no admin rights. Turning the setting off removes both.
-- Updates: the installer is downloaded to Downloads, its SHA-256 checked, and run only when you click Yes. The dock never replaces its own exe.
+- Updates: the installer is downloaded to `%LOCALAPPDATA%\MacDockUpdates` (a folder only MacDock writes to), its SHA-256 and Authenticode signature are checked, and it runs only when you click Yes. Once releases are signed, `Updater.Publisher` pins the publisher and an installer signed by anyone else is refused. The dock never replaces its own exe.
 - `install.log` in the install folder lists every file, registry and task change.
 - Uninstall from Settings > Apps (or `Setup.exe /uninstall`); it removes the task, registry entries and folder without `cmd`/`timeout` tricks.
 - No DLL injection, no remote threads, no packed or encrypted code. No PowerShell embedded in installers.

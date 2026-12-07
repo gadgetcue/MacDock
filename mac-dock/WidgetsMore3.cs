@@ -40,7 +40,7 @@ namespace MacDock
 
         protected static void WriteData(string name, string[] lines)
         {
-            try { Directory.CreateDirectory(AppPaths.DataDir); File.WriteAllLines(DataFile(name), lines, Encoding.UTF8); }
+            try { Directory.CreateDirectory(AppPaths.DataDir); SettingsStore.WriteLines(DataFile(name), lines, Encoding.UTF8); }
             catch (Exception e) { Program.Log(e); }
         }
     }

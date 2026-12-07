@@ -76,7 +76,7 @@ namespace MacDock
             return File.Exists(ListFile) ? File.ReadAllLines(ListFile).Where(l => l.Trim().Length > 0).ToList() : new List<string>();
         }
 
-        public static void Save(List<string> games) { File.WriteAllLines(ListFile, games); }
+        public static void Save(List<string> games) { SettingsStore.WriteLines(ListFile, games); }
 
         // ---------- the running game ----------
         public static bool Auto { get { return SetCfg.Get("pcmanager-game") == "1"; } }

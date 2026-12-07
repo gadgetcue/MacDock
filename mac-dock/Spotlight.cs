@@ -36,6 +36,15 @@ namespace MacDock
         static DateTime last = DateTime.MinValue;
         static bool spaceSwallowed;
 
+        // Shortcut actions run after the hook returns, never inside it: Windows gives a low-level hook about 300 ms, passes
+        // the key on when it is late (Task View opens too), and after repeated timeouts removes the hook for good.
+        static System.Threading.SynchronizationContext ui;
+        static void Later(Action a)
+        {
+            if (ui == null) { a(); return; }
+            ui.Post(_ => { try { a(); } catch (Exception ex) { Program.Log(ex); } }, null);
+        }
+
         // While set, the next non-modifier key press (with its modifiers) goes here instead of triggering anything.
         // The settings window uses it to record a shortcut, including Win combos that Windows would otherwise eat.
         public static Action<int, int> Capture;
@@ -48,6 +57,7 @@ namespace MacDock
             onMission = mission;
             onLaunchpad = () => MissionControl.Toggle(true);
             Reload();
+            ui = System.Threading.SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
             proc = Callback;
             hook = Win32.SetWindowsHookEx(WH_KEYBOARD_LL, proc, Win32.GetModuleHandle(null), 0);
             if (hook == IntPtr.Zero) Program.Log("Keyboard hook failed, error " + Marshal.GetLastWin32Error());
@@ -140,7 +150,7 @@ namespace MacDock
                             if ((CurrentMods() == spotMods && spotVk == VK_SPACE) && (DateTime.Now - last).TotalMilliseconds > 250)
                             {
                                 last = DateTime.Now;
-                                onWinSpace();
+                                Later(onWinSpace);
                             }
                         }
                         return (IntPtr)1;
@@ -164,7 +174,8 @@ namespace MacDock
                             NativeMethods.keybd_event(0xE8, 0, 0, UIntPtr.Zero);
                             NativeMethods.keybd_event(0xE8, 0, 2, UIntPtr.Zero);
                         }
-                        cap(mods, vk);
+                        int m = mods, k = vk;
+                        Later(() => cap(m, k));
                         return (IntPtr)1;
                     }
 
@@ -186,7 +197,7 @@ namespace MacDock
                         if ((DateTime.Now - last).TotalMilliseconds > 250)
                         {
                             last = DateTime.Now;
-                            action();
+                            Later(action);
                         }
                         return (IntPtr)1;
                     }

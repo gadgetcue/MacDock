@@ -179,6 +179,9 @@ namespace MacDock
             {
                 if (now - demoPolled < 0.5) return;
                 demoPolled = now;
+#if !SELFTEST
+                return; // test hook: only in -SelfTest builds
+#endif
                 string file = Path.Combine(DemoDir, "island.trigger");
                 if (!File.Exists(file)) return;
                 string what = "";

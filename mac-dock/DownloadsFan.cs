@@ -188,7 +188,7 @@ namespace MacDock
             try { string s = File.ReadAllText(StyleFile).Trim().ToLowerInvariant(); if (s == "grid" || s == "list") return s; } catch { }
             return "fan";
         }
-        public static void SetStyle(string s) { try { File.WriteAllText(StyleFile, s); } catch { } }
+        public static void SetStyle(string s) { try { SettingsStore.WriteText(StyleFile, s); } catch { } }
 
         // Never blank: the shell icon, then the shell's image factory, then the generic icon for the file type (or folder), then a lettered tile.
         static Bitmap IconFor(FanItem it)

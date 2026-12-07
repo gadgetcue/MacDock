@@ -35,6 +35,23 @@ namespace MacDock
             }
         }
 
+        // WriteLines for a single string (JSON, one value).
+        public static void WriteText(string path, string text, Encoding encoding = null)
+        {
+            string tmp = path + ".tmp";
+            lock (gate)
+            {
+                File.WriteAllText(tmp, text ?? "", encoding ?? new UTF8Encoding(false));
+                for (int attempt = 1; ; attempt++)
+                    try
+                    {
+                        if (File.Exists(path)) File.Replace(tmp, path, null); else File.Move(tmp, path);
+                        return;
+                    }
+                    catch (IOException) { if (attempt >= 40) throw; System.Threading.Thread.Sleep(50); }
+            }
+        }
+
         public static object Gate { get { return gate; } }
 
         // The settings text, or null when the file stays missing or blank. Waits out our own and other writers, so a
@@ -160,6 +177,9 @@ namespace MacDock
                             var from = new FileInfo(f); var to = new FileInfo(Path.Combine(Good, from.Name));
                             if (to.Exists && to.Length == from.Length && to.LastWriteTimeUtc == from.LastWriteTimeUtc) continue;
                             if (!Readable(f)) continue;
+                            // An empty list can be real (everything removed) or what a crash left behind: either way it
+                            // must not wipe the last copy that had content.
+                            if (from.Length == 0 && to.Exists && to.Length > 0) continue;
                             File.Copy(f, to.FullName + ".tmp", true);
                             if (to.Exists) File.Replace(to.FullName + ".tmp", to.FullName, null); else File.Move(to.FullName + ".tmp", to.FullName);
                         }

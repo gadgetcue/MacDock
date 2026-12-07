@@ -60,8 +60,10 @@ namespace MacDock
                 if (testFails < 0)
                 {
                     testFails = 0;
+#if SELFTEST
                     try { string f = Path.Combine(AppPaths.ExeDir, "scratch", "foldericon.test"); if (File.Exists(f)) int.TryParse(File.ReadAllText(f).Trim(), out testFails); }
                     catch { }
+#endif
                 }
                 int n; tested.TryGetValue(path, out n);
                 if (n >= testFails) return false;

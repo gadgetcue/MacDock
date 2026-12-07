@@ -40,7 +40,7 @@ namespace MacDock
         static void Store()
         {
             listVersion++;
-            try { Directory.CreateDirectory(AppPaths.DataDir); File.WriteAllText(ListFile, new JavaScriptSerializer().Serialize(lists), Encoding.UTF8); }
+            try { Directory.CreateDirectory(AppPaths.DataDir); SettingsStore.WriteText(ListFile, new JavaScriptSerializer().Serialize(lists), Encoding.UTF8); }
             catch (Exception e) { Program.Log("Widget lists save: " + e.Message); }
         }
 

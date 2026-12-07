@@ -92,7 +92,7 @@ namespace MacDock
             try
             {
                 Directory.CreateDirectory(AppPaths.DataDir);
-                File.WriteAllLines(ListFile, list.Select(e => e.Custom ? "custom\t" + e.Id + "\t" + e.Name + "\t" + (e.Prefill ?? e.Home) : e.Id).ToArray(), Encoding.UTF8);
+                SettingsStore.WriteLines(ListFile, list.Select(e => e.Custom ? "custom\t" + e.Id + "\t" + e.Name + "\t" + (e.Prefill ?? e.Home) : e.Id).ToArray(), Encoding.UTF8);
                 cached = list.ToList(); cachedTicks = new FileInfo(ListFile).LastWriteTimeUtc.Ticks; checkedAt = Environment.TickCount;
             }
             catch (Exception ex) { Program.Log(ex); }

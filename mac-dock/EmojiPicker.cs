@@ -121,7 +121,7 @@ namespace MacDock
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(Store));
-                File.WriteAllLines(Store, favorites.Select(f => "fav\t" + f + "\t0").Concat(recent.Select(r => "recent\t" + r + "\t0"))
+                SettingsStore.WriteLines(Store, favorites.Select(f => "fav\t" + f + "\t0").Concat(recent.Select(r => "recent\t" + r + "\t0"))
                     .Concat(tones.Select(t => "tone\t" + t.Key + "\t" + t.Value)).ToArray());
             }
             catch (Exception e) { Program.Log("Emoji recents: " + e.Message); }

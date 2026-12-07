@@ -307,7 +307,7 @@ namespace MacDock
 
         public static void Save(List<string> lines)
         {
-            try { File.WriteAllLines(FilePath, lines.ToArray(), Encoding.UTF8); checkedAt = 0; }
+            try { SettingsStore.WriteLines(FilePath, lines.ToArray(), Encoding.UTF8); checkedAt = 0; }
             catch (Exception ex) { Program.Log("Island countdown: " + ex.Message); }
         }
 

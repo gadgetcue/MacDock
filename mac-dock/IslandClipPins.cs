@@ -44,7 +44,7 @@ namespace MacDock
             ClipSortPins();
             try
             {
-                File.WriteAllLines(ClipPinFile, clips.Where(x => x.Pinned && x.Text != null && x.Text.Length <= 20000)
+                SettingsStore.WriteLines(ClipPinFile, clips.Where(x => x.Pinned && x.Text != null && x.Text.Length <= 20000)
                     .Select(x => Convert.ToBase64String(Encoding.UTF8.GetBytes(x.Text))).ToArray());
             }
             catch (Exception ex) { Program.Log("Clipboard pins: " + ex.Message); }

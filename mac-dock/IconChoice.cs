@@ -39,7 +39,7 @@ namespace MacDock
 
         static void Save()
         {
-            try { lock (gate) File.WriteAllLines(FilePath, Load().Select(kv => kv.Key + "|" + kv.Value[0] + "|" + kv.Value[1]).ToArray()); } catch { }
+            try { lock (gate) SettingsStore.WriteLines(FilePath, Load().Select(kv => kv.Key + "|" + kv.Value[0] + "|" + kv.Value[1]).ToArray()); } catch { }
         }
 
         public static bool GlobalOriginal { get { return SetCfg.GetBool("original-icons", false); } }

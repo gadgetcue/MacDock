@@ -272,7 +272,7 @@ namespace MacDock
         public static void SaveFunds()
         {
             FundVersion++;
-            try { Directory.CreateDirectory(AppPaths.DataDir); File.WriteAllText(FundFile, new JavaScriptSerializer().Serialize(FundList), Encoding.UTF8); }
+            try { Directory.CreateDirectory(AppPaths.DataDir); SettingsStore.WriteText(FundFile, new JavaScriptSerializer().Serialize(FundList), Encoding.UTF8); }
             catch (Exception e) { Program.Log("Funds save: " + e.Message); }
         }
 

@@ -35,6 +35,9 @@ namespace MacDock
         static readonly int testDelay = TestDelay();
         static int TestDelay()
         {
+#if !SELFTEST
+            return 0; // test hook: only in -SelfTest builds
+#endif
             try { string f = Path.Combine(AppPaths.ExeDir, "scratch", "slowread.test"); int ms; if (File.Exists(f) && int.TryParse(File.ReadAllText(f).Trim(), out ms)) { Program.Log("TEST slow drive reads: +" + ms + " ms"); return ms; } }
             catch { }
             return 0;
@@ -129,7 +132,7 @@ namespace MacDock
             {
                 var lines = new List<string>();
                 lock (cache) { if (!dirty) return; dirty = false; foreach (var kv in cache) lines.Add(kv.Key + "\t" + kv.Value.Replace('\r', ' ').Replace('\n', ' ')); }
-                try { Directory.CreateDirectory(AppPaths.DataDir); File.WriteAllLines(Store, lines.ToArray(), Encoding.UTF8); }
+                try { Directory.CreateDirectory(AppPaths.DataDir); SettingsStore.WriteLines(Store, lines.ToArray(), Encoding.UTF8); }
                 catch (Exception ex) { Program.Log("AppInfo save: " + ex.Message); }
             }
         }

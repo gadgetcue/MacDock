@@ -3,6 +3,8 @@ rem Removes MacDock: stops it, restores the taskbar, removes the sign-in entry, 
 set "DEST=%LOCALAPPDATA%\MacDock"
 rem The 5-minute task of older versions, if still there (it would restart the dock).
 schtasks /Delete /TN MacDockGuard /F >nul 2>&1
+rem The logon task that "Open MacDock at login" adds.
+schtasks /Delete /TN MacDockLogon /F >nul 2>&1
 for %%E in ("%DEST%\bin\MacDock.exe" "%DEST%\MacDock.exe") do if exist %%E ( %%E --quit & timeout /t 4 /nobreak >nul & %%E /restore )
 rem Only if it did not quit when asked.
 taskkill /f /im MacDock.exe >nul 2>&1

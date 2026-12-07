@@ -414,7 +414,7 @@ Further sub-pages without a picture here: Quick Look; Dynamic Island Widgets, Al
 3. Setup stops any running MacDock, installs to `%LOCALAPPDATA%\MacDock`, adds a Start Menu shortcut and a *Settings > Apps > Installed apps* entry, sets the dock to use the integrated GPU, asks whether to start it at sign-in, and starts the dock. Start at login is off unless you say yes (or turn it on in MacDock Settings); only then is one sign-in entry added (listed in Task Manager > Startup apps). There is no scheduled task.
 4. Silent install: `MacDock-Setup.exe /S`. It never turns start at login on by itself (an earlier choice is kept).
 ### Updating
-Download the newer `MacDock-Setup.exe` and run it over the existing install; your pins and settings are kept. **Check for Updates** downloads that installer to your Downloads folder, checks its SHA-256, and runs it only if you click **Yes**.
+Download the newer `MacDock-Setup.exe` and run it over the existing install; your pins and settings are kept. **Check for Updates** downloads that installer to `%LOCALAPPDATA%\MacDockUpdates`, checks its SHA-256 and signature, and runs it only if you click **Yes**.
 ### Start, restart, quit
 - **Start / restart:** open *MacDock* from the Start Menu, or run `%LOCALAPPDATA%\MacDock\bin\MacDock.exe`.
 - **Quit:** quitting from the MacDock menu restores the Windows taskbar. Closing, or force-closing, other apps never quits MacDock.
