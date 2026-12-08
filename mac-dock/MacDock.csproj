@@ -48,7 +48,9 @@
     <Reference Include="System.Management" />
     <Reference Include="System.Net.Http" />
     <Reference Include="System.Numerics" />
-    <Reference Include="System.Numerics.Vectors" /> <!-- Vector2/Vector3 (composition animations); build.ps1 passes it from the GAC -->
+    <!-- Vector2/Vector3 (composition animations). The net48 reference pack has no System.Numerics.Vectors,
+         so take the GAC copy, as build.ps1 does. -->
+    <Reference Include="System.Numerics.Vectors"><HintPath>$(WINDIR)\Microsoft.NET\assembly\GAC_MSIL\System.Numerics.Vectors\v4.0_4.0.0.0__b03f5f7f11d50a3a\System.Numerics.Vectors.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="System.Runtime" />
     <Reference Include="System.Runtime.InteropServices.WindowsRuntime" />
     <Reference Include="System.Security" />
