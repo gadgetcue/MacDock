@@ -17,7 +17,6 @@ namespace MacDock
         [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr h);
         [DllImport("user32.dll")] static extern int GetSystemMetricsForDpi(int index, uint dpi);
         [DllImport("user32.dll")] static extern bool IsWindowArranged(IntPtr h);
-        [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
         [DllImport("user32.dll")] static extern IntPtr GetFocus();
 
         double fade = 1; // 0..1 while the window fades in or out
@@ -73,7 +72,7 @@ namespace MacDock
         }
 
         // Brings back a minimised window the way it was (a maximised window stays maximised).
-        void Unminimize() { if (WindowState == FormWindowState.Minimized) ShowWindow(Handle, 9); }
+        void Unminimize() { if (WindowState == FormWindowState.Minimized) Native.ShowWindow(Handle, 9); }
 
         // Arrows, Page Up/Down, Home and End scroll the page. Text boxes keep the keys they need.
         bool ScrollKey(Keys key)

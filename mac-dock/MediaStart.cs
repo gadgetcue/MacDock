@@ -86,7 +86,7 @@ namespace MacDock
             string end = site != null && EndsWithName(TitleOf(window), site) ? site : "";
             string own = Pwa.AumidOfWindow(window); // Chrome and Edge web apps
             if (own != null && MediaSource.Installed(own)) return new Player { Id = own, Title = end };
-            uint pid; GetWindowThreadProcessId(window, out pid);
+            uint pid; Native.GetWindowThreadProcessId(window, out pid);
             string exe = DockForm.ProcessPath(pid);
             return exe == null ? null : new Player { Exe = exe, Args = ArgumentsOf(pid), Title = end };
         }
@@ -109,16 +109,13 @@ namespace MacDock
 
         delegate bool EachTop(IntPtr window, IntPtr state);
         [DllImport("user32.dll")] static extern bool EnumWindows(EachTop each, IntPtr state);
-        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
-        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr window, int how);
-        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
         [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
 
         static HashSet<IntPtr> TopWindows()
         {
             var set = new HashSet<IntPtr>();
-            EnumWindows((h, p) => { if (IsWindowVisible(h)) set.Add(h); return true; }, IntPtr.Zero);
+            EnumWindows((h, p) => { if (Native.IsWindowVisible(h)) set.Add(h); return true; }, IntPtr.Zero);
             return set;
         }
 
@@ -131,7 +128,7 @@ namespace MacDock
 
         static string ExeNameOf(IntPtr h)
         {
-            uint pid; GetWindowThreadProcessId(h, out pid);
+            uint pid; Native.GetWindowThreadProcessId(h, out pid);
             return Path.GetFileNameWithoutExtension(DockForm.ProcessPath(pid) ?? "");
         }
 
@@ -156,7 +153,7 @@ namespace MacDock
                 }
                 else
                 {
-                    uint pid; GetWindowThreadProcessId(h, out pid);
+                    uint pid; Native.GetWindowThreadProcessId(h, out pid);
                     if (string.Equals(DockForm.ProcessPath(pid), player.Exe, StringComparison.OrdinalIgnoreCase) && (player.Args.Length == 0 || ArgumentsOf(pid) == player.Args)) return h;
                 }
             }
@@ -251,7 +248,7 @@ namespace MacDock
             Player player = Chosen();
             if (player == null) { Program.Log("MUSIC no player known yet"); return; }
 
-            IntPtr front = GetForegroundWindow();
+            IntPtr front = Native.GetForegroundWindow();
             HashSet<IntPtr> before = TopWindows();
             Process p = null;
             IntPtr open = WindowOf(player, before); // already open but silent: use it, never a second window
@@ -275,13 +272,13 @@ namespace MacDock
                     foreach (IntPtr h in TopWindows())
                     {
                         if (before.Contains(h) || tucked.Contains(h)) continue;
-                        uint pid; GetWindowThreadProcessId(h, out pid);
+                        uint pid; Native.GetWindowThreadProcessId(h, out pid);
                         if (!(p != null && pid == (uint)p.Id) && WindowOf(player, new[] { h }) == IntPtr.Zero) continue;
                         tucked.Add(h);
                         ShowWindowAsync(h, 7); // SW_SHOWMINNOACTIVE
                     }
                 // The player takes the focus while it loads or is pressed; hand it back (a restored new window is the user's).
-                IntPtr now = GetForegroundWindow();
+                IntPtr now = Native.GetForegroundWindow();
                 if (tucked.Contains(now) && (now == open || NativeMethods.IsIconic(now)) && front != IntPtr.Zero && front != now) WinUtil.FocusUnder(front);
                 s = Rt.Call(mgr, "GetCurrentSession");
                 if (IsPlaying(mgr))

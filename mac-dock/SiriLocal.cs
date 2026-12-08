@@ -146,7 +146,7 @@ namespace MacDock
         {
             cancel = true;
             HttpWebRequest q = current;
-            if (q != null) try { q.Abort(); } catch { }
+            if (q != null) try { q.Abort(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         public static void Download(SiriModel m)
@@ -188,7 +188,7 @@ namespace MacDock
                 finally
                 {
                     // what has arrived is kept for Resume; only Cancel throws it away
-                    if (cancel) try { File.Delete(zip); File.Delete(part); } catch { }
+                    if (cancel) try { File.Delete(zip); File.Delete(part); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                     current = null; Downloading = null;
                 }
             }) { IsBackground = true, Priority = ThreadPriority.BelowNormal };
@@ -406,7 +406,7 @@ namespace MacDock
                 if (server == null) return "The on-device model could not start.";
                 running = m.Id;
                 Tie(server);
-                try { server.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { }
+                try { server.PriorityClass = ProcessPriorityClass.BelowNormal; } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 if (idle == null) idle = new System.Threading.Timer(_ => { if (busy == 0 && server != null && (DateTime.UtcNow - used).TotalMinutes >= 5) Stop(); }, null, 60000, 60000);
                 for (DateTime until = DateTime.UtcNow.AddMinutes(3); DateTime.UtcNow < until && !stopped(); Thread.Sleep(300))
                 {

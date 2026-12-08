@@ -32,7 +32,6 @@ namespace MacDock
         [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr p);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
-        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
 
         sealed class Part { public long Size; public DateTime Grew = DateTime.MinValue, Seen; public double Speed; }
         static readonly Dictionary<string, Part> parts = new Dictionary<string, Part>(StringComparer.OrdinalIgnoreCase);
@@ -56,7 +55,7 @@ namespace MacDock
                     if (!string.IsNullOrEmpty(v)) return Environment.ExpandEnvironmentVariables(v);
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
         }
 
@@ -70,7 +69,7 @@ namespace MacDock
                     if (Enabled) { ScanDownloads(dir); ScanCopy(); }
                     else { Download = null; CopyPercent = -1; }
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 Thread.Sleep(1000);
             }
         }
@@ -134,7 +133,7 @@ namespace MacDock
             var sb = new StringBuilder(128);
             EnumWindows((h, p) =>
             {
-                if (!IsWindowVisible(h)) return true;
+                if (!Native.IsWindowVisible(h)) return true;
                 sb.Length = 0;
                 GetClassName(h, sb, sb.Capacity);
                 if (sb.ToString() != "OperationStatusWindow") return true;

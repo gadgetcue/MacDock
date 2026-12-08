@@ -83,11 +83,11 @@ namespace MacDock
                         string f = FileFor(p[0]);
                         if (File.Exists(f)) using (var raw = new Bitmap(f)) bmp = new Bitmap(raw);
                     }
-                    catch { }
+                    catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                     list.Add(new TrayItem { Key = p[0], Title = p[1], Hidden = p[2] == "1", Icon = bmp });
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return list;
         }
 
@@ -152,7 +152,7 @@ namespace MacDock
                 foreach (AutomationElement e in top.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ClassNameProperty, "SystemTray.NormalButton")))
                     list.Add(e);
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return list;
         }
 
@@ -216,14 +216,14 @@ namespace MacDock
                             string key = Key(title);
                             if (!seen.Add(key)) continue;
                             Bitmap bmp = Snapshot(kv.Key, kv.Value ? fly : bar);
-                            if (bmp != null) { try { bmp.Save(FileFor(key), System.Drawing.Imaging.ImageFormat.Png); } catch { } bmp.Dispose(); }
+                            if (bmp != null) { try { bmp.Save(FileFor(key), System.Drawing.Imaging.ImageFormat.Png); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } bmp.Dispose(); }
                             lines.Add(key + "|" + title + "|" + (kv.Value ? "1" : "0"));
                         }
                         if (opened) Press(0x1B);
                         if (lines.Count > 0) { File.WriteAllLines(IndexFile, lines.ToArray()); File.WriteAllText(Marker, "2"); }
                         lock (gate) cache = null;
                     }
-                    catch { }
+                    catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 }
                 if (done != null) done();
             });
@@ -322,7 +322,7 @@ namespace MacDock
                         }
                         if (flyout) Press(0x1B);
                     }
-                    catch { }
+                    catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 }
             });
         }
@@ -352,7 +352,7 @@ namespace MacDock
                             SetWindowLong(h, -20, GetWindowLong(h, -20) | 0x80000);
                             SetLayeredWindowAttributes(h, 0, 0, 2);
                         }
-                        catch { }
+                        catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                         button = Find(fly, t.Key);
                     }
                     if (button == null) { Thread.Sleep(200); continue; }
@@ -381,21 +381,18 @@ namespace MacDock
                 if (f == null) return false;
                 IntPtr fg = Win32.GetForegroundWindow(), h = new IntPtr(f.Current.NativeWindowHandle);
                 if (fg == h || fg == IntPtr.Zero) return fg == h;
-                uint p1, p2; GetWindowThreadProcessId(fg, out p1); GetWindowThreadProcessId(h, out p2);
+                uint p1, p2; Native.GetWindowThreadProcessId(fg, out p1); Native.GetWindowThreadProcessId(h, out p2);
                 return p1 == p2;
             }
             catch { return false; }
         }
 
         [DllImport("user32")] static extern bool EnumWindows(EnumProcCb p, IntPtr l);
-        [DllImport("user32")] static extern bool IsWindowVisible(IntPtr h);
         [DllImport("user32")] static extern int GetWindowTextLength(IntPtr h);
         [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder sb, int n);
-        [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
-        [DllImport("user32")] static extern IntPtr GetWindow(IntPtr h, uint cmd);
         delegate bool EnumProcCb(IntPtr h, IntPtr l);
 
-        static void Log(string s) { try { File.AppendAllText(Path.Combine(Dir, "click.log"), DateTime.Now.ToString("HH:mm:ss ") + s + "\r\n"); } catch { } }
+        static void Log(string s) { try { File.AppendAllText(Path.Combine(Dir, "click.log"), DateTime.Now.ToString("HH:mm:ss ") + s + "\r\n"); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }
 
         // Visible, titled, non-tool top-level windows of other processes.
         static List<IntPtr> TopWindows()
@@ -404,10 +401,10 @@ namespace MacDock
             uint me = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
             EnumWindows((h, l) =>
             {
-                if (!IsWindowVisible(h) || GetWindow(h, 4) != IntPtr.Zero) return true;
+                if (!Native.IsWindowVisible(h) || Native.GetWindow(h, 4) != IntPtr.Zero) return true;
                 if ((GetWindowLong(h, -20) & 0x80) != 0) return true;
                 if (GetWindowTextLength(h) == 0) return true;
-                uint pid; GetWindowThreadProcessId(h, out pid); if (pid == me) return true;
+                uint pid; Native.GetWindowThreadProcessId(h, out pid); if (pid == me) return true;
                 list.Add(h); return true;
             }, IntPtr.Zero);
             return list;
@@ -435,10 +432,10 @@ namespace MacDock
                 var names = new Dictionary<uint, string>();
                 EnumWindows((h, l) =>
                 {
-                    if (!IsWindowVisible(h) || GetWindow(h, 4) != IntPtr.Zero) return true; // owned popups
+                    if (!Native.IsWindowVisible(h) || Native.GetWindow(h, 4) != IntPtr.Zero) return true; // owned popups
                     if ((GetWindowLong(h, -20) & 0x80) != 0) return true;                   // tool windows
                     int n = GetWindowTextLength(h); if (n == 0) return true;
-                    uint pid; GetWindowThreadProcessId(h, out pid); if (pid == me) return true;
+                    uint pid; Native.GetWindowThreadProcessId(h, out pid); if (pid == me) return true;
                     var sb = new System.Text.StringBuilder(n + 1); GetWindowText(h, sb, n + 1);
                     string title = Norm(sb.ToString()), pn;
                     if (!names.TryGetValue(pid, out pn))
@@ -469,7 +466,7 @@ namespace MacDock
             foreach (AutomationElement o in Buttons(host))
             {
                 try { var q = o.Current.BoundingRectangle; if (!q.IsEmpty && q.Width >= 8 && q.Width <= 80 && (cell == 0 || q.Width < cell)) cell = q.Width; }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
             if (cell == 0) cell = 40;
             if (w > cell * 1.5 || h > cell * 1.5) { w = cell; h = cell; }
@@ -493,7 +490,7 @@ namespace MacDock
                     e = TreeWalker.ControlViewWalker.GetParent(e);
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return true;
         }
 
@@ -510,7 +507,7 @@ namespace MacDock
                     if (k == key) return b;
                     if (loose == null && k.Length > 0 && k.Split(' ')[0] == first) loose = b;
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
             return loose;
         }

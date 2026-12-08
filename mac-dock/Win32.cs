@@ -47,10 +47,8 @@ namespace MacDock
 
         // Brings a window to the foreground, restoring it first if minimized.
         [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool attach);
-        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
         [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
         [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
-        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
 
         // Restores the window if minimized, forces it above other windows (even a topmost one) without leaving it
         // topmost, and works around the foreground lock.
@@ -86,7 +84,7 @@ namespace MacDock
         }
         [StructLayout(LayoutKind.Sequential)] struct MSG { public IntPtr hwnd; public uint message; public IntPtr wParam, lParam; public uint time; public int x, y; }
         [DllImport("user32.dll")] static extern bool PeekMessage(out MSG m, IntPtr h, uint min, uint max, uint remove);
-        static bool IsOurs(IntPtr h) { uint pid; GetWindowThreadProcessId(h, out pid); return pid == (uint)System.Diagnostics.Process.GetCurrentProcess().Id; }
+        static bool IsOurs(IntPtr h) { uint pid; Native.GetWindowThreadProcessId(h, out pid); return pid == (uint)System.Diagnostics.Process.GetCurrentProcess().Id; }
 
         static void FocusNow(IntPtr h, bool lift)
         {
@@ -100,18 +98,18 @@ namespace MacDock
 
             uint pid;
             uint me = GetCurrentThreadId();
-            uint tgtThread = GetWindowThreadProcessId(h, out pid), fgThread = 0;
+            uint tgtThread = Native.GetWindowThreadProcessId(h, out pid), fgThread = 0;
             IntPtr fg = Win32.GetForegroundWindow();
-            if (fg != IntPtr.Zero) fgThread = GetWindowThreadProcessId(fg, out pid);
+            if (fg != IntPtr.Zero) fgThread = Native.GetWindowThreadProcessId(fg, out pid);
             bool a1 = false, a2 = false;
             try
             {
                 if (fgThread != 0 && fgThread != me && !IsOurs(fg) && Answers(fg)) a1 = AttachThreadInput(me, fgThread, true);
                 if (tgtThread != 0 && tgtThread != me && tgtThread != fgThread && Answers(h)) a2 = AttachThreadInput(me, tgtThread, true);
                 const uint NOSIZE = 1, NOMOVE = 2, SHOW = 0x40, ASYNC = 0x4000; // ASYNC: never wait on the target app's thread
-                SetWindowPos(h, IntPtr.Zero, 0, 0, 0, 0, NOMOVE | NOSIZE | ASYNC); // to the top (what BringWindowToTop did)
-                if (lift) SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, NOMOVE | NOSIZE | SHOW | ASYNC); // above any topmost window...
-                if (lift) SetWindowPos(h, new IntPtr(-2), 0, 0, 0, 0, NOMOVE | NOSIZE | SHOW | ASYNC); // ...then back to a normal window
+                Native.SetWindowPos(h, IntPtr.Zero, 0, 0, 0, 0, NOMOVE | NOSIZE | ASYNC); // to the top (what BringWindowToTop did)
+                if (lift) Native.SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, NOMOVE | NOSIZE | SHOW | ASYNC); // above any topmost window...
+                if (lift) Native.SetWindowPos(h, new IntPtr(-2), 0, 0, 0, 0, NOMOVE | NOSIZE | SHOW | ASYNC); // ...then back to a normal window
                 NativeMethods.SetForegroundWindow(h);
             }
             finally
@@ -184,7 +182,6 @@ namespace MacDock
     // Detects a fullscreen app (video, game, F11 in a browser) so the dock and bar can step aside.
     static class Fullscreen
     {
-        [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Win32.RECT r);
 
         // True while a fullscreen app owns the primary display (where the dock, top bar and island sit).
         public static bool Active { get; private set; }
@@ -242,7 +239,7 @@ namespace MacDock
                     if (c != "MultitaskingViewFrame" && c != "XamlExplorerHostIslandWindow" && c != "TaskSwitcherWnd" && c != "ForegroundStaging")
                     {
                         Win32.RECT r;
-                        GetWindowRect(fg, out r);
+                        Native.GetWindowRect(fg, out r);
                         System.Windows.Forms.Screen scr = System.Windows.Forms.Screen.FromHandle(fg);
                         Rectangle bounds = scr.Bounds;
                         bool covers = r.Left <= bounds.Left && r.Top <= bounds.Top && r.Right >= bounds.Right && r.Bottom >= bounds.Bottom;
@@ -270,7 +267,7 @@ namespace MacDock
                     if (f.Visible && (n == "GlassPanel" || n == "MenuPopup" || n == "WindowPreview" || n == "DownloadsFan")) f.Hide();
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
     }
 

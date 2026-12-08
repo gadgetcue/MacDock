@@ -121,7 +121,7 @@ namespace MacDock
 
             public void Close()
             {
-                try { Client.Stop(); Marshal.ReleaseComObject(Capture); Marshal.ReleaseComObject(Client); } catch { }
+                try { Client.Stop(); Marshal.ReleaseComObject(Capture); Marshal.ReleaseComObject(Client); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
 
             public void Clear() { lock (ring) head = count = 0; }
@@ -156,7 +156,7 @@ namespace MacDock
                 for (int tick = 1; !stop; tick++)
                 {
                     if (tick % 100 == 0) try { Follow(); } catch (Exception ex) { Program.Log("Recorder audio device: " + ex.Message); }
-                    foreach (Source s in sources) try { s.Pull(); } catch { }
+                    foreach (Source s in sources) try { s.Pull(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                     Thread.Sleep(10);
                 }
             }) { IsBackground = true, Name = "recorder audio", Priority = ThreadPriority.AboveNormal };

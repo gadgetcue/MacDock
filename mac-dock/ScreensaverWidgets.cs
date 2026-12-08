@@ -525,7 +525,7 @@ namespace MacDock
                     if (meta != null && DateTime.TryParse(meta.DateTaken, out d)) return d.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             try { return File.GetLastWriteTime(file).ToString("d MMM yyyy", CultureInfo.InvariantCulture); } catch { return ""; }
         }
     }

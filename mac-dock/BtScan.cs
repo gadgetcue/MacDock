@@ -70,7 +70,7 @@ namespace MacDock
         {
             if (watcher == null) return;
             Program.Log("BT scan stopped, " + Found.Values.Count(d => !string.IsNullOrWhiteSpace((string)Rt.Get(d, "Name"))) + " named of " + Found.Count + " found");
-            try { Rt.Call(watcher, "Stop"); } catch { }
+            try { Rt.Call(watcher, "Stop"); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             watcher = null;
             Version++;
         }

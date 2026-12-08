@@ -44,7 +44,7 @@ namespace MacDock
             {
                 if (type.ContainsGenericParameters) continue;
                 foreach (MethodBase m in type.GetMethods(all).Cast<MethodBase>().Concat(type.GetConstructors(all)))
-                    try { if (!m.IsAbstract && !m.ContainsGenericParameters) RuntimeHelpers.PrepareMethod(m.MethodHandle); } catch { }
+                    try { if (!m.IsAbstract && !m.ContainsGenericParameters) RuntimeHelpers.PrepareMethod(m.MethodHandle); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
         }
     }

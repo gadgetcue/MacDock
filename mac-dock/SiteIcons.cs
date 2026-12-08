@@ -38,7 +38,7 @@ namespace MacDock
                 if (File.Exists(file))
                     using (var img = new Bitmap(file)) return new Bitmap(img);
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
 
             if (!NetCfg.Allowed) return null; // saved icons above still show
 
@@ -50,12 +50,12 @@ namespace MacDock
             ThreadPool.QueueUserWorkItem(_ =>
             {
                 bool ok = false;
-                try { ok = Fetch(page, file); } catch { }
+                try { ok = Fetch(page, file); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 lock (pending) { pending.Remove(host); if (!ok) failed.Add(host); }
                 if (ok)
                 {
                     DockForm d = DockForm.Instance;
-                    try { if (d != null && d.IsHandleCreated) d.BeginInvoke((Action)d.RefreshIcons); } catch { }
+                    try { if (d != null && d.IsHandleCreated) d.BeginInvoke((Action)d.RefreshIcons); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 }
             });
             return null;
@@ -68,7 +68,7 @@ namespace MacDock
             string root = page.GetLeftPart(UriPartial.Authority);
 
             string html = null;
-            try { html = DownloadText(root + "/"); } catch { }
+            try { html = DownloadText(root + "/"); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             if (html != null)
             {
                 // <link rel="...icon..." href="..." sizes="180x180">: collect, apple-touch-icons and bigger sizes first.
@@ -82,7 +82,7 @@ namespace MacDock
                     int size = 0;
                     if (sizes != null) { var sm = Regex.Match(sizes, "(\\d+)x\\d+"); if (sm.Success) int.TryParse(sm.Groups[1].Value, out size); }
                     if (rel.IndexOf("apple-touch", StringComparison.OrdinalIgnoreCase) >= 0) size += 1000;
-                    try { found.Add(new KeyValuePair<int, string>(size, new Uri(new Uri(root + "/"), href).ToString())); } catch { }
+                    try { found.Add(new KeyValuePair<int, string>(size, new Uri(new Uri(root + "/"), href).ToString())); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 }
                 found.Sort((a, b) => b.Key.CompareTo(a.Key));
                 foreach (var f in found) urls.Add(f.Value);
@@ -97,7 +97,7 @@ namespace MacDock
             {
                 if (++tried > 6) break;
                 Bitmap bmp = null;
-                try { bmp = LoadImage(u); } catch { }
+                try { bmp = LoadImage(u); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 if (bmp == null) continue;
                 if (best == null || bmp.Width > best.Width) { if (best != null) best.Dispose(); best = bmp; } else bmp.Dispose();
                 if (best.Width >= 120) break; // good enough; stop asking

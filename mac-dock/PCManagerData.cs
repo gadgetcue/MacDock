@@ -169,8 +169,6 @@ namespace MacDock
         // ---------- memory ----------
         [DllImport("psapi.dll")] static extern bool EmptyWorkingSet(IntPtr process);
         [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
-        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
-        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out int pid);
         [StructLayout(LayoutKind.Sequential)] struct MemStatus { public uint len, load; public ulong phys, availPhys, page, availPage, virt, availVirt, ext; }
         [DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx(ref MemStatus m);
@@ -187,7 +185,7 @@ namespace MacDock
         {
             int load, front, self, session; long before, after, total;
             Memory(out load, out before, out total);
-            GetWindowThreadProcessId(GetForegroundWindow(), out front);
+            GetWindowThreadProcessId(Native.GetForegroundWindow(), out front);
             using (Process me = Process.GetCurrentProcess()) { self = me.Id; session = me.SessionId; }
             foreach (Process p in Process.GetProcesses())
                 using (p)
@@ -198,7 +196,7 @@ namespace MacDock
                         IntPtr h = OpenProcess(0x0500, false, p.Id);
                         if (h == IntPtr.Zero) continue;
                         EmptyWorkingSet(h);
-                        CloseHandle(h);
+                        Native.CloseHandle(h);
                     }
                     catch (InvalidOperationException) { }
                 }

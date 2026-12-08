@@ -1,4 +1,4 @@
-﻿// Island clipboard shelf: recent copies (text, images, files). Click a row to copy it again, drag it into any app.
+// Island clipboard shelf: recent copies (text, images, files). Click a row to copy it again, drag it into any app.
 // History lasts for one run; full-size pictures wait in scratch\clip, not in memory. Copies marked "exclude from history" (password managers) are skipped.
 // Setting (dock.txt): island-clipboard.
 
@@ -63,7 +63,7 @@ namespace MacDock
             if (!ClipOn) return;
             try
             {
-                uint pid; GetWindowThreadProcessId(GetClipboardOwner(), out pid);
+                uint pid; Native.GetWindowThreadProcessId(GetClipboardOwner(), out pid);
                 if (pid == (uint)System.Diagnostics.Process.GetCurrentProcess().Id) return;
                 ClipEntry entry = null;
                 for (int i = 0; i < 3 && entry == null; i++)
@@ -79,7 +79,7 @@ namespace MacDock
                 until = DateTime.Now.AddSeconds(2.2);
                 Wake();
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         static ClipEntry ReadClip()
@@ -149,9 +149,9 @@ namespace MacDock
             var t = new System.Threading.Thread(delegate ()
             {
                 Bitmap bmp = null;
-                try { bmp = ShellIcons.LoadThumb(entry.Files[0], 96); if (ShellIcons.IsBlank(bmp)) bmp = ShellIcons.Load(entry.Files[0], 96); } catch { }
-                try { if (bmp == null) bmp = ShellIcons.Generic(Path.GetFileName(entry.Files[0]), 96); } catch { }
-                try { BeginInvoke((Action)delegate { entry.Thumb = bmp; Wake(); }); } catch { }
+                try { bmp = ShellIcons.LoadThumb(entry.Files[0], 96); if (ShellIcons.IsBlank(bmp)) bmp = ShellIcons.Load(entry.Files[0], 96); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+                try { if (bmp == null) bmp = ShellIcons.Generic(Path.GetFileName(entry.Files[0]), 96); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+                try { BeginInvoke((Action)delegate { entry.Thumb = bmp; Wake(); }); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             });
             t.IsBackground = true;
             t.SetApartmentState(System.Threading.ApartmentState.STA);
@@ -166,7 +166,7 @@ namespace MacDock
             c.Image = null;
             if (img != null) lock (img) img.Dispose();
             if (c.Thumb != null) c.Thumb.Dispose();
-            if (c.ImagePath != null) try { File.Delete(c.ImagePath); } catch { }
+            if (c.ImagePath != null) try { File.Delete(c.ImagePath); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         static string ClipDir { get { return Path.Combine(Application.StartupPath, "scratch", "clip"); } }
@@ -177,7 +177,7 @@ namespace MacDock
             // Both the history pictures and the "Clipboard <time>.png" files made for drag-out: by startup or exit every drop
             // target has long finished reading them, and copied pictures shouldn't pile up on disk.
             foreach (string pattern in new[] { "hist-*.png", "Clipboard *.png" })
-                try { if (Directory.Exists(ClipDir)) foreach (string f in Directory.GetFiles(ClipDir, pattern)) try { File.Delete(f); } catch { } } catch { }
+                try { if (Directory.Exists(ClipDir)) foreach (string f in Directory.GetFiles(ClipDir, pattern)) try { File.Delete(f); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         // Writes the full picture to disk on a worker, then drops it from memory. If the write fails it stays in memory.
@@ -193,13 +193,13 @@ namespace MacDock
                     lock (img) img.Save(path, ImageFormat.Png);
                     BeginInvoke((Action)delegate
                     {
-                        if (entry.Image != img) { try { File.Delete(path); } catch { } return; } // removed meanwhile
+                        if (entry.Image != img) { try { File.Delete(path); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } return; } // removed meanwhile
                         entry.ImagePath = path;
                         entry.Image = null;
                         lock (img) img.Dispose();
                     });
                 }
-                catch { try { File.Delete(path); } catch { } }
+                catch { try { File.Delete(path); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }
             });
         }
 
@@ -282,7 +282,7 @@ namespace MacDock
                 }
                 DoDragDrop(data, DragDropEffects.Copy);
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             finally { draggingOut = false; if (full != null) full.Dispose(); }
             Wake();
             return true;

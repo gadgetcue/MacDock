@@ -160,7 +160,7 @@ namespace MacDock
                 stopping = true;
                 try { Release(); } catch (Exception e) { Program.Log("Recorder cleanup: " + e.Message); }
                 if (timer) timeEndPeriod(1);
-                if (error != null) try { var f = new FileInfo(o.Path); if (f.Exists && (videoCount == 0 || f.Length == 0)) f.Delete(); } catch { }
+                if (error != null) try { var f = new FileInfo(o.Path); if (f.Exists && (videoCount == 0 || f.Length == 0)) f.Delete(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 finished.Set();
                 var d = Done; if (d != null) d(error);
             }
@@ -268,7 +268,7 @@ namespace MacDock
             item.Closed += (s, e) => Stop(); // the recorded window was closed or the monitor removed
             session = pool.CreateCaptureSession(item);
             try { Cursor(); } catch (Exception e) { Program.Log("Recorder cursor option: " + e.Message); }
-            try { Borderless(); } catch { }
+            try { Borderless(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             session.StartCapture();
         }
 

@@ -53,7 +53,7 @@ namespace MacDock
                     }
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return -1;
         }
     }

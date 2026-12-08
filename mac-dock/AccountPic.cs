@@ -33,10 +33,10 @@ namespace MacDock
                     if (fresh != null)
                     {
                         Set(fresh); onReady();
-                        try { Directory.CreateDirectory(AppPaths.DataDir); using (var c = new Bitmap(fresh)) c.Save(CacheFile, System.Drawing.Imaging.ImageFormat.Png); } catch { }
+                        try { Directory.CreateDirectory(AppPaths.DataDir); using (var c = new Bitmap(fresh)) c.Save(CacheFile, System.Drawing.Imaging.ImageFormat.Png); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                     }
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             });
         }
 
@@ -117,7 +117,7 @@ namespace MacDock
                 if (Directory.Exists(pub))
                     paths.AddRange(Directory.GetFiles(pub).OrderByDescending(f => new FileInfo(f).Length));
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             foreach (string p in paths)
             {
                 var b = Load(p);

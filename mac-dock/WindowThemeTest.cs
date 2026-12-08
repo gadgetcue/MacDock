@@ -15,9 +15,6 @@ namespace MacDock
     static class WindowThemeTest
     {
         [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out WindowTheme.WRect r);
-        [DllImport("user32.dll")] static extern bool IsWindow(IntPtr hwnd);
-        [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr hwnd);
-        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
 
         static void Pump(int ms)
         {
@@ -82,30 +79,29 @@ namespace MacDock
 
             WindowTheme.Perform(hwnd, 2); // green button: maximise
             Pump(1200);
-            log.AppendLine("after green: zoomed=" + IsZoomed(hwnd));
+            log.AppendLine("after green: zoomed=" + Native.IsZoomed(hwnd));
             Shot(hwnd, Path.Combine(outDir, "5-maximised.png"), false);
             WindowTheme.Perform(hwnd, 2); // green again: restore
             Pump(1200);
-            log.AppendLine("after green again: zoomed=" + IsZoomed(hwnd));
+            log.AppendLine("after green again: zoomed=" + Native.IsZoomed(hwnd));
 
             WindowTheme.Perform(hwnd, 1); // yellow: minimise
             Pump(1500);
-            log.AppendLine("after yellow: iconic=" + IsIconic(hwnd) + " overlayRemoved=" + (WindowTheme.Find(hwnd) == null));
+            log.AppendLine("after yellow: iconic=" + Native.IsIconic(hwnd) + " overlayRemoved=" + (WindowTheme.Find(hwnd) == null));
             ShowWindowRestore(hwnd);
             Pump(1200);
-            log.AppendLine("restored: iconic=" + IsIconic(hwnd) + " overlayBack=" + (WindowTheme.Find(hwnd) != null));
+            log.AppendLine("restored: iconic=" + Native.IsIconic(hwnd) + " overlayBack=" + (WindowTheme.Find(hwnd) != null));
 
             WindowTheme.Perform(hwnd, 0); // red: close
             Pump(1500);
-            log.AppendLine("after red: windowExists=" + IsWindow(hwnd) + " processExited=" + p.HasExited + " overlays=" + WindowTheme.OverlayCount);
-            if (!p.HasExited) { try { p.Kill(); } catch { } }
+            log.AppendLine("after red: windowExists=" + Native.IsWindow(hwnd) + " processExited=" + p.HasExited + " overlays=" + WindowTheme.OverlayCount);
+            if (!p.HasExited) { try { p.Kill(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }
 
             WindowTheme.Uninstall();
             File.WriteAllText(Path.Combine(outDir, "result.txt"), log.ToString());
             return 0;
         }
 
-        [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hwnd, int cmd);
-        static void ShowWindowRestore(IntPtr hwnd) { ShowWindow(hwnd, 9); } // SW_RESTORE
+        static void ShowWindowRestore(IntPtr hwnd) { Native.ShowWindow(hwnd, 9); } // SW_RESTORE
     }
 }

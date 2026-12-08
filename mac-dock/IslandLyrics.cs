@@ -43,7 +43,7 @@ namespace MacDock
             return t;
         }
 
-        public static double Ease(double x) { x = Math.Max(0, Math.Min(1, x)); return x * x * (3 - 2 * x); } // gentle at both ends
+        public static double Ease(double x) { return Tokens.Smoothstep(x); }
         public static string Shown(string line) { return string.IsNullOrEmpty(line) ? "♪" : Typography.Safe(line); }
     }
 
@@ -178,7 +178,7 @@ namespace MacDock
                         built = new Layout { L = l, W = width, Tops = t };
                     }
                     catch { built = new Layout { L = l, W = width, Tops = new float[l.Lines.Length + 1] }; }
-                    try { sheet.BeginInvoke((Action)(() => sheet.Changed())); } catch { }
+                    try { sheet.BeginInvoke((Action)(() => sheet.Changed())); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 });
                 return false;
             }

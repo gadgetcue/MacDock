@@ -148,7 +148,7 @@ namespace MacDock
                         }
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return false;
         }
 
@@ -174,7 +174,7 @@ namespace MacDock
                             else { micOn = false; camOn = false; }
                         }
                     }
-                    catch { }
+                    catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                     dnd = DoNotDisturb.IsOn() ? 1 : 0; // one registry read, never throws
                     tick++;
                     System.Threading.Thread.Sleep(400);

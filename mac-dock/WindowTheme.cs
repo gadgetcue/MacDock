@@ -51,25 +51,16 @@ namespace MacDock
 
         [DllImport("user32.dll")] static extern IntPtr SetWinEventHook(uint min, uint max, IntPtr module, WinEventProc proc, uint pid, uint tid, uint flags);
         [DllImport("user32.dll")] static extern bool UnhookWinEvent(IntPtr hook);
-        [DllImport("user32.dll")] static extern bool IsWindow(IntPtr hwnd);
-        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
-        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
-        [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr hwnd);
         [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
-        [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr hwnd, uint cmd);
         [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hwnd, int index);
         [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out WRect rect);
-        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
-        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, StringBuilder text, int count);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int count);
         [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc proc, IntPtr param);
         [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr hwnd);
         [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out WRect value, int size);
         [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out int value, int size);
-        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
         [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
-        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr h, int flags, StringBuilder name, ref int size);
 
         delegate bool EnumProc(IntPtr hwnd, IntPtr param);
@@ -130,7 +121,7 @@ namespace MacDock
         static string lastDiag = "";
         public static void Diag(string s)
         {
-            try { if (s == lastDiag) return; lastDiag = s; File.AppendAllText(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MacDock", "dock.log"), DateTime.Now + " TL: " + s + "\r\n"); } catch { }
+            try { if (s == lastDiag) return; lastDiag = s; File.AppendAllText(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MacDock", "dock.log"), DateTime.Now + " TL: " + s + "\r\n"); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         public static void Uninstall()
@@ -140,7 +131,7 @@ namespace MacDock
             if (hookSystem != IntPtr.Zero) UnhookWinEvent(hookSystem);
             if (hookObject != IntPtr.Zero) UnhookWinEvent(hookObject);
             hookSystem = hookObject = IntPtr.Zero;
-            foreach (CaptionOverlay o in overlays.Values.ToList()) { try { o.Dispose(); } catch { } }
+            foreach (CaptionOverlay o in overlays.Values.ToList()) { try { o.Dispose(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }
             overlays.Clear();
             RestoreStyles();
         }
@@ -169,7 +160,7 @@ namespace MacDock
                     else if (rest.ToLowerInvariant().StartsWith("exclude ")) excluded.Add(rest.Substring(8).Trim());
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         static void OnEvent(IntPtr hook, uint ev, IntPtr hwnd, int idObject, int idChild, uint thread, uint time)
@@ -194,7 +185,7 @@ namespace MacDock
                     case EVENT_OBJECT_LOCATIONCHANGE:
                     case EVENT_OBJECT_NAMECHANGE:
                         if (overlays.ContainsKey(hwnd)) Update(hwnd);
-                        else if (ev == EVENT_OBJECT_LOCATIONCHANGE && GetAncestor(hwnd, 2) == hwnd && IsWindowVisible(hwnd)) Update(hwnd);
+                        else if (ev == EVENT_OBJECT_LOCATIONCHANGE && GetAncestor(hwnd, 2) == hwnd && Native.IsWindowVisible(hwnd)) Update(hwnd);
                         break;
                     default: // create / show / uncloak / minimize end / move-size end
                         if (GetAncestor(hwnd, 2) == hwnd) Update(hwnd);
@@ -208,7 +199,7 @@ namespace MacDock
         {
             IntPtr[] keys = overlays.Keys.ToArray();
             foreach (IntPtr h in keys) Update(h);
-            IntPtr fg = GetForegroundWindow();
+            IntPtr fg = Native.GetForegroundWindow();
             if (fg != IntPtr.Zero && !overlays.ContainsKey(fg)) Update(fg);
         }
 
@@ -218,7 +209,7 @@ namespace MacDock
             if (overlays.TryGetValue(hwnd, out o))
             {
                 overlays.Remove(hwnd);
-                try { o.Dispose(); } catch { }
+                try { o.Dispose(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
         }
 
@@ -263,7 +254,7 @@ namespace MacDock
                 var sb = new StringBuilder(520);
                 int size = sb.Capacity;
                 if (QueryFullProcessImageName(h, 0, sb, ref size)) name = Path.GetFileName(sb.ToString());
-                CloseHandle(h);
+                Native.CloseHandle(h);
             }
             if (exeCache.Count > 512) exeCache.Clear();
             exeCache[pid] = name;
@@ -272,13 +263,13 @@ namespace MacDock
 
         static CaptionKind Classify(IntPtr hwnd)
         {
-            if (!IsWindow(hwnd) || !IsWindowVisible(hwnd) || IsIconic(hwnd)) return CaptionKind.None;
-            if (GetAncestor(hwnd, 2) != hwnd || GetWindow(hwnd, 4) != IntPtr.Zero) return CaptionKind.None; // top-level, no owner (dialogs are left alone)
+            if (!Native.IsWindow(hwnd) || !Native.IsWindowVisible(hwnd) || Native.IsIconic(hwnd)) return CaptionKind.None;
+            if (GetAncestor(hwnd, 2) != hwnd || Native.GetWindow(hwnd, 4) != IntPtr.Zero) return CaptionKind.None; // top-level, no owner (dialogs are left alone)
             int style = GetWindowLong(hwnd, -16), ex = GetWindowLong(hwnd, -20);
             if ((style & WS_CAPTION) != WS_CAPTION || (style & WS_CHILD) != 0) return CaptionKind.None;
             if ((ex & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) != 0 && (ex & WS_EX_APPWINDOW) == 0) return CaptionKind.None;
             uint pid;
-            GetWindowThreadProcessId(hwnd, out pid);
+            Native.GetWindowThreadProcessId(hwnd, out pid);
             if (pid == self) return CaptionKind.None;
             int cloaked;
             if (DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, out cloaked, 4) == 0 && cloaked != 0) return CaptionKind.None;
@@ -301,9 +292,9 @@ namespace MacDock
             if (DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, out fb, 16) != 0) fb = wr;
             if (DwmGetWindowAttribute(hwnd, DWMWA_CAPTION_BUTTON_BOUNDS, out cb, 16) != 0 || cb.Bottom <= 0) return false;
 
-            bool max = IsZoomed(hwnd);
+            bool max = Native.IsZoomed(hwnd);
             int dpi = 96;
-            try { dpi = (int)GetDpiForWindow(hwnd); } catch { }
+            try { dpi = (int)GetDpiForWindow(hwnd); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             if (dpi < 48) dpi = 96;
 
             int inset = max ? 0 : 1; // keep the 1 px DWM border visible
@@ -319,7 +310,7 @@ namespace MacDock
             info.X = x; info.Y = y; info.W = w; info.H = h;
             info.DeadFrom = Math.Max(60, (wr.Left + cb.Left) - x);
             info.Dpi = dpi;
-            info.Active = GetForegroundWindow() == hwnd;
+            info.Active = Native.GetForegroundWindow() == hwnd;
             info.Maximized = max;
             info.CanMin = (style & WS_MINIMIZEBOX) != 0;
             info.CanMax = (style & WS_MAXIMIZEBOX) != 0;
@@ -351,15 +342,15 @@ namespace MacDock
             if (styled.Count > 2048) styled.Clear();
             styled[hwnd] = dark;
             int v = dark ? 1 : 0;
-            DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref v, 4);
+            Native.DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref v, 4);
             v = 2; // DWMWCP_ROUND
-            DwmSetWindowAttribute(hwnd, DWMWA_CORNER, ref v, 4);
+            Native.DwmSetWindowAttribute(hwnd, DWMWA_CORNER, ref v, 4);
             v = Rgb(dark ? Color.FromArgb(0x4A, 0x4A, 0x4E) : Color.FromArgb(0xD2, 0xD2, 0xD6));
-            DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, ref v, 4);
+            Native.DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, ref v, 4);
             v = Rgb(Surface(dark, true));
-            DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR, ref v, 4);
+            Native.DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR, ref v, 4);
             v = Rgb(TitleText(dark, true));
-            DwmSetWindowAttribute(hwnd, DWMWA_TEXT_COLOR, ref v, 4);
+            Native.DwmSetWindowAttribute(hwnd, DWMWA_TEXT_COLOR, ref v, 4);
         }
 
         // Hands the system defaults back (DWMWA_COLOR_DEFAULT) so quitting leaves nothing behind.
@@ -367,13 +358,13 @@ namespace MacDock
         {
             foreach (IntPtr h in styled.Keys.ToList())
             {
-                if (!IsWindow(h)) continue;
+                if (!Native.IsWindow(h)) continue;
                 int def = unchecked((int)0xFFFFFFFF);
-                DwmSetWindowAttribute(h, DWMWA_BORDER_COLOR, ref def, 4);
-                DwmSetWindowAttribute(h, DWMWA_CAPTION_COLOR, ref def, 4);
-                DwmSetWindowAttribute(h, DWMWA_TEXT_COLOR, ref def, 4);
+                Native.DwmSetWindowAttribute(h, DWMWA_BORDER_COLOR, ref def, 4);
+                Native.DwmSetWindowAttribute(h, DWMWA_CAPTION_COLOR, ref def, 4);
+                Native.DwmSetWindowAttribute(h, DWMWA_TEXT_COLOR, ref def, 4);
                 int v = 0;
-                DwmSetWindowAttribute(h, DWMWA_CORNER, ref v, 4);
+                Native.DwmSetWindowAttribute(h, DWMWA_CORNER, ref v, 4);
             }
             styled.Clear();
         }
@@ -382,7 +373,7 @@ namespace MacDock
         public static void Perform(IntPtr hwnd, int button)
         {
             const int SC_CLOSE = 0xF060, SC_MINIMIZE = 0xF020, SC_MAXIMIZE = 0xF030, SC_RESTORE = 0xF120;
-            int cmd = button == 0 ? SC_CLOSE : button == 1 ? SC_MINIMIZE : (IsZoomed(hwnd) ? SC_RESTORE : SC_MAXIMIZE);
+            int cmd = button == 0 ? SC_CLOSE : button == 1 ? SC_MINIMIZE : (Native.IsZoomed(hwnd) ? SC_RESTORE : SC_MAXIMIZE);
             PostMessage(hwnd, 0x0112, (IntPtr)cmd, IntPtr.Zero);
         }
 
@@ -394,16 +385,13 @@ namespace MacDock
         public static void Write(Exception ex)
         {
             try { File.AppendAllText(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MacDock", "dock.log"), DateTime.Now + " WindowTheme: " + ex + "\r\n"); }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
     }
 
     // One overlay per themed window, laid over its title bar.
     sealed class CaptionOverlay : Form
     {
-        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
-        [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hwnd, int cmd);
-        [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr hwnd, uint cmd);
         [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hwnd, int index);
 
         const uint SWP_NOSIZE = 1, SWP_NOMOVE = 2, SWP_NOACTIVATE = 0x10, SWP_SHOWWINDOW = 0x40;
@@ -516,10 +504,10 @@ namespace MacDock
         void Place()
         {
             bool topmost = (GetWindowLong(Target, -20) & 0x8) != 0; // WS_EX_TOPMOST
-            IntPtr above = topmost ? HWND_TOPMOST : GetWindow(Target, 3); // GW_HWNDPREV
+            IntPtr above = topmost ? HWND_TOPMOST : Native.GetWindow(Target, 3); // GW_HWNDPREV
             if (above == IntPtr.Zero) above = HWND_TOP;
             if (above == Handle) above = HWND_TOP;
-            SetWindowPos(Handle, above, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+            Native.SetWindowPos(Handle, above, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
             shown = true;
         }
 
@@ -699,7 +687,7 @@ namespace MacDock
         {
             if (disposing)
             {
-                if (driver != null) { try { driver.Dispose(); } catch { } driver = null; }
+                if (driver != null) { try { driver.Dispose(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } driver = null; }
                 if (surface != null) { surface.Dispose(); surface = null; }
             }
             base.Dispose(disposing);

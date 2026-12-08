@@ -30,7 +30,6 @@ namespace MacDock
             open.TakeFocus();
         }
 
-        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
 
         readonly float Ds;
         readonly int idleW, idleH, canvasW, canvasH;
@@ -72,7 +71,7 @@ namespace MacDock
             history.AddRange(saved);
             sw = new Spring(startW); sh = new Spring(Math.Min(startH, canvasH - 12));
             Retarget();
-            onFx = () => { try { BeginInvoke((Action)(() => { Evaluate(); })); } catch { } };
+            onFx = () => { try { BeginInvoke((Action)(() => { Evaluate(); })); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } };
             IslandCalc.Updated += onFx;
             timer.Tick += (s, e) => Step();
             timer.Start();
@@ -83,7 +82,7 @@ namespace MacDock
             get { CreateParams cp = base.CreateParams; cp.ExStyle |= 0x80000 | 0x80 | 0x8; return cp; } // layered, tool window, topmost
         }
 
-        void TakeFocus() { Activate(); SetForegroundWindow(Handle); Focus(); }
+        void TakeFocus() { Activate(); Native.SetForegroundWindow(Handle); Focus(); }
 
         double lostAt = -1;
 
@@ -227,7 +226,7 @@ namespace MacDock
                             Retarget(); Changed();
                         }));
                     }
-                    catch { }
+                    catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 });
                 return;
             }
@@ -307,7 +306,7 @@ namespace MacDock
                 case Keys.V:
                     if (ctrl)
                     {
-                        try { if (Clipboard.ContainsText()) Insert(Clipboard.GetText().Replace("\r", "").Replace('\n', ' ').Replace('\t', ' ').Trim()); } catch { }
+                        try { if (Clipboard.ContainsText()) Insert(Clipboard.GetText().Replace("\r", "").Replace('\n', ' ').Replace('\t', ' ').Trim()); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                         return true;
                     }
                     break;

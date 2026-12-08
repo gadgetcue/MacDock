@@ -48,24 +48,7 @@ namespace MacDock
     {
         public static byte[] Get(string url)
         {
-            if (!NetCfg.Allowed) throw new InvalidOperationException(NetCfg.Blocked);
-            ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
-            var req = (HttpWebRequest)WebRequest.Create(url);
-            req.Timeout = 15000; req.ReadWriteTimeout = 15000; req.UserAgent = "MacDock";
-            req.AutomaticDecompression = DecompressionMethods.GZip; // .NET cannot read zlib-wrapped "deflate" answers (Open-Meteo)
-            using (var res = req.GetResponse())
-            using (var s = res.GetResponseStream())
-            using (var ms = new MemoryStream())
-            {
-                var buf = new byte[16384]; int n;
-                var time = Stopwatch.StartNew();
-                while ((n = s.Read(buf, 0, buf.Length)) > 0)
-                {
-                    ms.Write(buf, 0, n);
-                    if (ms.Length > 3 * 1024 * 1024 || time.ElapsedMilliseconds > 30000) throw new IOException("Answer too large or too slow");
-                }
-                return ms.ToArray();
-            }
+            return Http.GetBytes(url, HttpWhy.Background, 15000, 3 * 1024 * 1024);
         }
 
         public static Dictionary<string, object> Json(string url)

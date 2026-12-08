@@ -54,7 +54,7 @@ namespace MacDock
                     bundled.Add(ff.Name);
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         static readonly Dictionary<string, bool> probe = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
@@ -100,7 +100,7 @@ namespace MacDock
                     }
                     if (result == null && bundled.Contains(pc.Families[0].Name)) result = pc.Families[0].Name;
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
             return result;
         }
@@ -119,27 +119,23 @@ namespace MacDock
         // ---- Fast font lookups. GDI+ resolves a family *by name* by walking every installed font; with thousands of user fonts that took
         // 6-28 s per lookup (the dock froze on start and on folder clicks). GDI answers the same question from the system font cache instantly.
         [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateFontW(int h, int w, int esc, int orient, int weight, uint italic, uint underline, uint strike, uint charset, uint outPrec, uint clipPrec, uint quality, uint pitch, string face);
-        [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
-        [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
-        [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr obj);
-        [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
         [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] static extern int GetTextFaceW(IntPtr dc, int n, System.Text.StringBuilder face);
         public static bool Installed(string name) { lock (sysProbe) { bool ok; if (!sysProbe.TryGetValue(name, out ok)) sysProbe[name] = ok = GdiHas(name); return ok; } }
         static bool GdiHas(string name)
         {
             if (string.IsNullOrEmpty(name) || name.Length > 31) return false;
-            IntPtr dc = CreateCompatibleDC(IntPtr.Zero), f = IntPtr.Zero, old = IntPtr.Zero;
+            IntPtr dc = Native.CreateCompatibleDC(IntPtr.Zero), f = IntPtr.Zero, old = IntPtr.Zero;
             try
             {
                 f = CreateFontW(-12, 0, 0, 0, 400, 0, 0, 0, 1 /*DEFAULT_CHARSET*/, 0, 0, 0, 0, name);
                 if (f == IntPtr.Zero) return false;
-                old = SelectObject(dc, f);
+                old = Native.SelectObject(dc, f);
                 var sb = new System.Text.StringBuilder(64);
                 GetTextFaceW(dc, sb.Capacity, sb);
                 return string.Equals(sb.ToString(), name, StringComparison.OrdinalIgnoreCase);
             }
             catch { return false; }
-            finally { if (old != IntPtr.Zero) SelectObject(dc, old); if (f != IntPtr.Zero) DeleteObject(f); DeleteDC(dc); }
+            finally { if (old != IntPtr.Zero) Native.SelectObject(dc, old); if (f != IntPtr.Zero) Native.DeleteObject(f); Native.DeleteDC(dc); }
         }
 
         // System fonts that MacDock draws symbols/emoji with, loaded straight from their files (no by-name lookup).
@@ -195,7 +191,7 @@ namespace MacDock
                         }
                     }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return null;
         }
         // ---- Glyph coverage. When text holds a character the font lacks, GDI+ searches every installed font for a fallback; with
@@ -212,16 +208,16 @@ namespace MacDock
                 var todo = new List<char>();
                 foreach (char ch in s) { bool ok; if (!map.TryGetValue(ch, out ok)) { if (!todo.Contains(ch)) todo.Add(ch); } else if (!ok) return false; }
                 if (todo.Count == 0) return true;
-                IntPtr dc = CreateCompatibleDC(IntPtr.Zero), f = IntPtr.Zero, old = IntPtr.Zero;
+                IntPtr dc = Native.CreateCompatibleDC(IntPtr.Zero), f = IntPtr.Zero, old = IntPtr.Zero;
                 try
                 {
-                    f = CreateFontW(-12, 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 0, 0, face); old = SelectObject(dc, f);
+                    f = CreateFontW(-12, 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 0, 0, face); old = Native.SelectObject(dc, f);
                     string q = new string(todo.ToArray()); var idx = new ushort[q.Length];
                     GetGlyphIndicesW(dc, q, q.Length, idx, 1 /*GGI_MARK_NONEXISTING_GLYPHS*/);
                     for (int i = 0; i < q.Length; i++) map[q[i]] = idx[i] != 0xFFFF || char.IsWhiteSpace(q[i]) || char.IsControl(q[i]);
                 }
                 catch { foreach (char ch in todo) map[ch] = true; }
-                finally { if (old != IntPtr.Zero) SelectObject(dc, old); if (f != IntPtr.Zero) DeleteObject(f); DeleteDC(dc); }
+                finally { if (old != IntPtr.Zero) Native.SelectObject(dc, old); if (f != IntPtr.Zero) Native.DeleteObject(f); Native.DeleteDC(dc); }
                 foreach (char ch in s) if (!map[ch]) return false;
                 return true;
             }

@@ -375,7 +375,7 @@ namespace MacDock
                 try
                 {
                     foreach (DriveInfo d in DriveInfo.GetDrives())
-                        try { if (d.DriveType == DriveType.Fixed && d.IsReady) l.Add(new Drive { Name = d.Name.TrimEnd('\\'), Total = d.TotalSize, Free = d.TotalFreeSpace }); } catch { }
+                        try { if (d.DriveType == DriveType.Fixed && d.IsReady) l.Add(new Drive { Name = d.Name.TrimEnd('\\'), Total = d.TotalSize, Free = d.TotalFreeSpace }); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 }
                 catch (Exception e) { Program.Log(e); }
                 drives = l.ToArray(); reading = false;

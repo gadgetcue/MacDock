@@ -13,11 +13,7 @@ namespace MacDock
     {
         [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr hwnd);
         [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr hwnd, IntPtr dc);
-        [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
         [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleBitmap(IntPtr dc, int w, int h);
-        [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr obj);
-        [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
-        [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
         [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr dst, int x, int y, int w, int h, IntPtr src, int sx, int sy, int rop);
 
         IntPtr filmDc, filmBmp, filmStock;
@@ -27,8 +23,8 @@ namespace MacDock
 
         void DropFilm()
         {
-            if (filmDc != IntPtr.Zero) { SelectObject(filmDc, filmStock); DeleteDC(filmDc); }
-            if (filmBmp != IntPtr.Zero) DeleteObject(filmBmp);
+            if (filmDc != IntPtr.Zero) { Native.SelectObject(filmDc, filmStock); Native.DeleteDC(filmDc); }
+            if (filmBmp != IntPtr.Zero) Native.DeleteObject(filmBmp);
             filmDc = filmBmp = IntPtr.Zero;
         }
 
@@ -37,11 +33,11 @@ namespace MacDock
             int w = ClientSize.Width, h = Math.Max(ClientSize.Height, Top_ + content + P(16));
             if (w < 1 || h > 16000) return false;
             IntPtr screen = GetDC(Handle);
-            filmDc = CreateCompatibleDC(screen);
+            filmDc = Native.CreateCompatibleDC(screen);
             filmBmp = CreateCompatibleBitmap(screen, w, h);
             ReleaseDC(Handle, screen);
             if (filmBmp == IntPtr.Zero) { DropFilm(); return false; }
-            filmStock = SelectObject(filmDc, filmBmp);
+            filmStock = Native.SelectObject(filmDc, filmBmp);
             filmHeight = h; filmFrom = scroll;
             int at = scroll;
             var kept = new System.Collections.Generic.List<Hot>(hots);

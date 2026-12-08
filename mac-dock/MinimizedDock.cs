@@ -17,7 +17,6 @@ namespace MacDock
     {
         [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
         [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
-        [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
         [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
 
         static readonly Dictionary<IntPtr, Bitmap> shots = new Dictionary<IntPtr, Bitmap>();
@@ -59,7 +58,7 @@ namespace MacDock
                     shots[hwnd] = small;
                     composed.Remove(hwnd);
                 }
-                if (IsIconic(hwnd)) Save(hwnd);
+                if (Native.IsIconic(hwnd)) Save(hwnd);
             }
             catch (Exception ex) { Program.Log(ex); }
         }
@@ -93,17 +92,13 @@ namespace MacDock
                         shots[hwnd] = small;
                         composed.Remove(hwnd); // rebuilt on next use; the old tile may still be on screen, so it is not disposed here
                     }
-                    if (IsIconic(hwnd)) Save(hwnd);
+                    if (Native.IsIconic(hwnd)) Save(hwnd);
                     if (!quiet) { var d = DockForm.Instance; if (d != null && d.IsHandleCreated) d.BeginInvoke((Action)d.RebuildSoon); }
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             });
         }
 
-        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
-        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
-        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
-        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
         static IntPtr lastFg; static long lastAt; static readonly uint self = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
 
         // By the time Windows reports a minimize the window is often already gone, so the window in front is snapshotted
@@ -113,15 +108,15 @@ namespace MacDock
             try
             {
                 if (!On) return;
-                IntPtr fg = GetForegroundWindow(); uint pid;
-                if (fg == IntPtr.Zero || IsIconic(fg) || !IsWindowVisible(fg)) return;
-                GetWindowThreadProcessId(fg, out pid); if (pid == self) return;
+                IntPtr fg = Native.GetForegroundWindow(); uint pid;
+                if (fg == IntPtr.Zero || Native.IsIconic(fg) || !Native.IsWindowVisible(fg)) return;
+                Native.GetWindowThreadProcessId(fg, out pid); if (pid == self) return;
                 long now = Environment.TickCount;
                 if (fg == lastFg && now - lastAt < 6000) return;
                 lastFg = fg; lastAt = now;
                 Capture(fg, true);
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         // Windows gives no picture of a window that is already minimized, so every open window without one is snapshotted
@@ -132,7 +127,7 @@ namespace MacDock
             int left = 2, now = Environment.TickCount;
             foreach (IntPtr h in windows)
             {
-                if (IsIconic(h) || !IsWindowVisible(h)) continue;
+                if (Native.IsIconic(h) || !Native.IsWindowVisible(h)) continue;
                 lock (shots) if (shots.ContainsKey(h)) continue;
                 int at; if (tried.TryGetValue(h, out at) && unchecked(now - at) < 10000) continue;
                 tried[h] = now; Capture(h, true);
@@ -142,7 +137,7 @@ namespace MacDock
 
         // The pictures of minimized windows are also kept on disk, so a restarted (updated) dock still has them.
         static readonly string cache = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "cache", "minimized");
-        static string CacheFile(IntPtr h) { uint pid; GetWindowThreadProcessId(h, out pid); return Path.Combine(cache, h.ToInt64() + "_" + pid + ".png"); }
+        static string CacheFile(IntPtr h) { uint pid; Native.GetWindowThreadProcessId(h, out pid); return Path.Combine(cache, h.ToInt64() + "_" + pid + ".png"); }
 
         static void Save(IntPtr h)
         {
@@ -154,7 +149,7 @@ namespace MacDock
                     lock (shots) { Bitmap s; if (!shots.TryGetValue(h, out s)) return; copy = new Bitmap(s); }
                     using (copy) { Directory.CreateDirectory(cache); copy.Save(CacheFile(h), ImageFormat.Png); }
                 }
-                catch { } // a cache only
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } // a cache only
             });
         }
 
@@ -190,10 +185,10 @@ namespace MacDock
                     foreach (string f in Directory.GetFiles(cache, "*.png"))
                     {
                         long h;
-                        if (File.GetLastWriteTimeUtc(f) < boot || !long.TryParse(Path.GetFileName(f).Split('_')[0], out h) || !IsWindow(new IntPtr(h))) File.Delete(f);
+                        if (File.GetLastWriteTimeUtc(f) < boot || !long.TryParse(Path.GetFileName(f).Split('_')[0], out h) || !Native.IsWindow(new IntPtr(h))) File.Delete(f);
                     }
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             });
         }
 
@@ -282,7 +277,7 @@ namespace MacDock
                 Bitmap c; if (composed.TryGetValue(hwnd, out c)) return c;
                 Bitmap shot; shots.TryGetValue(hwnd, out shot);
                 if (shot == null && (shot = Load(hwnd)) != null) shots[hwnd] = shot;
-                if (shot == null) { if (IsIconic(hwnd)) FromDwm(hwnd); return appIcon; }
+                if (shot == null) { if (Native.IsIconic(hwnd)) FromDwm(hwnd); return appIcon; }
                 const int S = 96;
                 c = new Bitmap(S, S, PixelFormat.Format32bppPArgb);
                 using (Graphics g = Graphics.FromImage(c))
@@ -300,7 +295,7 @@ namespace MacDock
                     if (appIcon != null) g.DrawImage(appIcon, S - 40, S - 40, 38, 38);
                 }
                 composed[hwnd] = c;
-                if (IsIconic(hwnd)) Save(hwnd);
+                if (Native.IsIconic(hwnd)) Save(hwnd);
                 return c;
             }
         }
@@ -310,10 +305,10 @@ namespace MacDock
             Sweep();
             lock (shots)
                 foreach (IntPtr h in new List<IntPtr>(shots.Keys))
-                    if (!IsWindow(h))
+                    if (!Native.IsWindow(h))
                     {
                         shots[h].Dispose(); shots.Remove(h); composed.Remove(h); tried.Remove(h);
-                        try { if (Directory.Exists(cache)) foreach (string f in Directory.GetFiles(cache, h.ToInt64() + "_*.png")) File.Delete(f); } catch { }
+                        try { if (Directory.Exists(cache)) foreach (string f in Directory.GetFiles(cache, h.ToInt64() + "_*.png")) File.Delete(f); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                     }
         }
         [DllImport("kernel32.dll")] static extern ulong GetTickCount64();

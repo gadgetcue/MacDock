@@ -388,7 +388,7 @@ namespace MacDock
                         drawn = true;
                     }
                 }
-                catch { } // the picture can be replaced while it is read
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } // the picture can be replaced while it is read
             if (!drawn)
             {
                 Fill(g, Faint, art, 12);

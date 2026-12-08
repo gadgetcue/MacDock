@@ -64,13 +64,13 @@ namespace MacDock
                         CopyIfMissing(file, Path.Combine(IconsDir, Path.GetFileName(file)));
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         static void CopyIfMissing(string from, string to)
         {
             try { if (File.Exists(from) && !File.Exists(to)) File.Copy(from, to); }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
     }
 }

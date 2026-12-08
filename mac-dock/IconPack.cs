@@ -102,7 +102,7 @@ namespace MacDock
                         off = File.Exists(config) && File.ReadAllLines(config).Any(l =>
                             l.Trim().ToLowerInvariant().Replace(" ", "").StartsWith("@icons") && l.ToLowerInvariant().Contains("off"));
                     }
-                    catch { }
+                    catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                     enabled = !off && ((Directory.Exists(Folder) && Directory.EnumerateFiles(Folder, "*.png").Any()) || CustomPackCount() > 0);
                 }
                 return enabled.Value;
@@ -151,7 +151,7 @@ namespace MacDock
             var keys = new List<string>();
             if (kind == Kind.App && !ShellIcons.IsAppsFolderItem(target))
             {
-                try { keys.Add(Path.GetFileNameWithoutExtension(target)); } catch { }
+                try { keys.Add(Path.GetFileNameWithoutExtension(target)); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
             if (!string.IsNullOrEmpty(label)) keys.Add(label);
             return ForKeys(keys);
@@ -223,12 +223,12 @@ namespace MacDock
                     else { error = "Choose a folder or a .zip file."; return -1; }
 
                     if (staged.Count == 0) { error = "No icon files (.png, .ico, .icns, .jpg) found."; return -1; }
-                    if (Directory.Exists(CustomDir)) foreach (string old in Directory.GetFiles(CustomDir)) { try { File.Delete(old); } catch { } }
+                    if (Directory.Exists(CustomDir)) foreach (string old in Directory.GetFiles(CustomDir)) { try { File.Delete(old); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }
                     Directory.CreateDirectory(CustomDir);
                     int n = 0;
                     foreach (var s in staged)
                     {
-                        try { s.Value(Path.Combine(CustomDir, s.Key)); n++; } catch { }
+                        try { s.Value(Path.Combine(CustomDir, s.Key)); n++; } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                     }
                     return n;
                 }
@@ -239,7 +239,7 @@ namespace MacDock
 
         public static void RemovePack()
         {
-            try { if (Directory.Exists(CustomDir)) foreach (string f in Directory.GetFiles(CustomDir)) { try { File.Delete(f); } catch { } } } catch { }
+            try { if (Directory.Exists(CustomDir)) foreach (string f in Directory.GetFiles(CustomDir)) { try { File.Delete(f); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } } } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         // Turns an app name into a safe file name ("Visual Studio Code" stays as is; "a/b:c" becomes "a_b_c").
@@ -353,7 +353,7 @@ namespace MacDock
                 foreach (string d in new[] { Path.GetFullPath(Path.Combine(AppPaths.ExeDir, "..", "icons")), Path.GetFullPath(Path.Combine(AppPaths.ExeDir, "..", "dark-icons")), Path.Combine(AppPaths.ExeDir, "icons-theme") })
                     if (Directory.Exists(d) && Directory.EnumerateFiles(d, "*.icns").Any()) themeDirs.Add(d);
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return themeDirs;
         }
 
@@ -386,7 +386,7 @@ namespace MacDock
                             return file;
                     }
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
             return null;
         }
@@ -408,7 +408,7 @@ namespace MacDock
                     if (!cache.TryGetValue(key, out cached))
                     {
                         string file = null;
-                        try { foreach (string dir in dirs) { file = Directory.EnumerateFiles(dir, prefix + "*.icns").FirstOrDefault(); if (file != null) break; } } catch { }
+                        try { foreach (string dir in dirs) { file = Directory.EnumerateFiles(dir, prefix + "*.icns").FirstOrDefault(); if (file != null) break; } } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                         cached = file == null ? null : Read(file);
                         cache[key] = cached;
                     }

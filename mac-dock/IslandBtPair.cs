@@ -57,7 +57,7 @@ namespace MacDock
         {
             IslandForm f = live;
             try { if (f != null && f.IsHandleCreated && !f.IsDisposed) f.BeginInvoke((Action)delegate { f.BtPairClose(); }); }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         // UI thread.

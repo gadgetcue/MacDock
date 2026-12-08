@@ -99,7 +99,7 @@ namespace MacDock
                 }
                 catch (Exception e) { Program.Log("Island motion: " + e); }
                 mover.Sleep();
-                try { BeginInvoke((Action)(() => { if (motion == m) { StopMotion(); Changed(); } })); } catch { }
+                try { BeginInvoke((Action)(() => { if (motion == m) { StopMotion(); Changed(); } })); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
         }
 

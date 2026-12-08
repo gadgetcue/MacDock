@@ -34,11 +34,7 @@ namespace MacDock
         [StructLayout(LayoutKind.Sequential)] struct DispatcherQueueOptions { public int Size, ThreadType, ApartmentType; }
         [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
         [DllImport("CoreMessaging.dll")] static extern int CreateDispatcherQueueController(DispatcherQueueOptions options, out IntPtr controller);
-        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int value, int size);
-        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
         [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
-        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
-        [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint cmd);
         [DllImport("ntdll.dll")] static extern int RtlGetVersion(ref OsVersion v);
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         struct OsVersion { public int Size, Major, Minor, Build, Platform; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Pack; }
@@ -239,8 +235,8 @@ namespace MacDock
                 // popup; tool window, no-activate, no redirection bitmap, layered + transparent so clicks pass to what is below
                 window.CreateHandle(new CreateParams { Style = unchecked((int)0x80000000), ExStyle = 0x80 | 0x08000000 | 0x00200000 | 0x80000 | 0x20, Width = 1, Height = 1 });
                 int square = 1, on = 1;
-                DwmSetWindowAttribute(window.Handle, 33, ref square, 4); // no Windows corner rounding: the visuals are clipped
-                DwmSetWindowAttribute(window.Handle, 17, ref on, 4);     // DWMWA_USE_HOSTBACKDROPBRUSH
+                Native.DwmSetWindowAttribute(window.Handle, 33, ref square, 4); // no Windows corner rounding: the visuals are clipped
+                Native.DwmSetWindowAttribute(window.Handle, 17, ref on, 4);     // DWMWA_USE_HOSTBACKDROPBRUSH
                 var c = (Compositor)compositor;
                 IntPtr raw;
                 int hr = ((ICompositorDesktopInterop)(object)c).CreateDesktopWindowTarget(window.Handle, false, out raw);
@@ -255,7 +251,7 @@ namespace MacDock
                 if (hidden.Contains(host)) Cloak(true);
             }
 
-            public void Cloak(bool on) { int v = on ? 1 : 0; DwmSetWindowAttribute(window.Handle, 13, ref v, 4); }
+            public void Cloak(bool on) { int v = on ? 1 : 0; Native.DwmSetWindowAttribute(window.Handle, 13, ref v, 4); }
 
             [MethodImpl(MethodImplOptions.NoInlining)]
             public void Shapes(IList<GlassShape> shapes)
@@ -328,9 +324,9 @@ namespace MacDock
                 try
                 {
                     RECT r;
-                    if (!On || last.Length == 0 || opacity == 0 || !IsWindowVisible(host) || !GetWindowRect(host, out r) || r.Right <= r.Left)
+                    if (!On || last.Length == 0 || opacity == 0 || !Native.IsWindowVisible(host) || !GetWindowRect(host, out r) || r.Right <= r.Left)
                     {
-                        if (shown) SetWindowPos(window.Handle, IntPtr.Zero, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_HIDEWINDOW | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER);
+                        if (shown) Native.SetWindowPos(window.Handle, IntPtr.Zero, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_HIDEWINDOW | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER);
                         shown = false;
                         return;
                     }
@@ -342,10 +338,10 @@ namespace MacDock
                     }
                     else if (Home.HasValue && r.Left == Home.Value.X) { Slide(r.Top - Home.Value.Y, 0); at.Y = Home.Value.Y; }
                     else Slide(0, 0);
-                    bool below = GetWindow(host, 2) == window.Handle; // GW_HWNDNEXT
+                    bool below = Native.GetWindow(host, 2) == window.Handle; // GW_HWNDNEXT
                     if (shown && below && at == placed) return;
                     // "after the host" puts it directly below, in the same (topmost or normal) layer.
-                    SetWindowPos(window.Handle, host, at.X, at.Y, at.Width, at.Height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                    Native.SetWindowPos(window.Handle, host, at.X, at.Y, at.Width, at.Height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
                     shown = true;
                     placed = at;
                 }
@@ -359,7 +355,7 @@ namespace MacDock
                 panes.Remove(host);
                 hidden.Remove(host);
                 hook.ReleaseHandle();
-                try { ((IDisposable)target).Dispose(); } catch { }
+                try { ((IDisposable)target).Dispose(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 window.DestroyHandle();
             }
         }

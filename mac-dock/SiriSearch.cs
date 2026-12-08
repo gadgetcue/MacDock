@@ -121,7 +121,6 @@ namespace MacDock
         {
             delegate bool WindowSeen(IntPtr h, IntPtr state);
             [DllImport("user32.dll")] static extern bool EnumWindows(WindowSeen callback, IntPtr state);
-            [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
             [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder text, int max);
             [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int index);
             [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attribute, out int value, int size);
@@ -150,7 +149,7 @@ namespace MacDock
                 EnumWindows((h, p) =>
                 {
                     int cloaked;
-                    if (!IsWindowVisible(h) || (GetWindowLong(h, -20) & (0x80 | 0x08000000)) != 0 || DwmGetWindowAttribute(h, 14, out cloaked, 4) == 0 && cloaked != 0) return true;
+                    if (!Native.IsWindowVisible(h) || (GetWindowLong(h, -20) & (0x80 | 0x08000000)) != 0 || DwmGetWindowAttribute(h, 14, out cloaked, 4) == 0 && cloaked != 0) return true;
                     var title = new StringBuilder(200);
                     if (GetWindowText(h, title, 200) > 0 && !title.ToString().StartsWith("MacDock island")) windows.Add(new KeyValuePair<string, IntPtr>(title.ToString(), h));
                     return true;

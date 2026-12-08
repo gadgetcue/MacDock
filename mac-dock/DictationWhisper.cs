@@ -121,7 +121,7 @@ namespace MacDock
         static void StopServer()
         {
             if (server == null) return;
-            try { if (!server.HasExited) server.Kill(); } catch { }
+            try { if (!server.HasExited) server.Kill(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             server.Dispose(); server = null;
         }
 
@@ -552,7 +552,7 @@ namespace MacDock
                     return output.Result;
                 }
             }
-            finally { try { File.Delete(wav); } catch { } }
+            finally { try { File.Delete(wav); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }
         }
     }
 }

@@ -61,7 +61,7 @@ namespace MacDock
                         catch (Exception ex) { Program.Log("Share sheet: " + ex); failed("Sharing isn't available"); }
                     }));
                 }
-                catch (Exception ex) { Program.Log("Share sheet: " + ex); try { ui.BeginInvoke((Action)(() => failed("Couldn't share those files"))); } catch { } }
+                catch (Exception ex) { Program.Log("Share sheet: " + ex); try { ui.BeginInvoke((Action)(() => failed("Couldn't share those files"))); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }
             });
             t.IsBackground = true;
             t.Start();
@@ -169,7 +169,7 @@ namespace MacDock
                 StripShot same = old.FirstOrDefault(o => o.Path == f.FullName && o.Time == f.LastWriteTime);
                 if (same != null) return same;
                 Bitmap bmp = null;
-                try { bmp = ShellIcons.LoadThumb(f.FullName, 192); } catch { }
+                try { bmp = ShellIcons.LoadThumb(f.FullName, 192); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 return new StripShot { Path = f.FullName, Time = f.LastWriteTime, Thumb = bmp };
             }).ToArray();
             if (!next.SequenceEqual(old)) strip = next; // old thumbnails are left to the collector: one may be mid-draw
@@ -241,7 +241,7 @@ namespace MacDock
             if (!File.Exists(path)) return true;
             draggingOut = true;
             try { DoDragDrop(new DataObject(DataFormats.FileDrop, new[] { path }), DragDropEffects.Copy); }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             finally { draggingOut = false; }
             Wake();
             return true;

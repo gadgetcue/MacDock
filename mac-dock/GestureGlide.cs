@@ -10,7 +10,6 @@ namespace MacDock
 {
     sealed class PointerGlide
     {
-        [DllImport("dwmapi.dll")] static extern int DwmFlush();
 
         const double Ease = 0.014; // seconds: about two refreshes, enough to even out the steps without feeling late
 
@@ -56,7 +55,7 @@ namespace MacDock
                     double last = clock.Elapsed.TotalSeconds - 0.008;
                     while (true)
                     {
-                        if (DwmFlush() != 0) Thread.Sleep(8);
+                        if (Native.DwmFlush() != 0) Thread.Sleep(8);
                         double now = clock.Elapsed.TotalSeconds, dt = Math.Min(0.05, now - last);
                         last = now;
                         lock (gate)

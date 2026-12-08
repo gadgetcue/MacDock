@@ -123,7 +123,7 @@ namespace MacDock
             foreach (string id in TabCards(cardTab))
             {
                 IIslandCard card = all.Find(c => c.Id == id);
-                try { if (card != null && card.Visible) l.Add(card); } catch { }
+                try { if (card != null && card.Visible) l.Add(card); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
             // The tab's main card is missing: say why, with the way to get it.
             string says = null, button = null; Action act = null;

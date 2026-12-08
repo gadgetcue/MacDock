@@ -117,7 +117,7 @@ namespace MacDock
         public void Dispose()
         {
             stopped = true;
-            try { if (listener != null) listener.Stop(); } catch { }
+            try { if (listener != null) listener.Stop(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             lock (gate) foreach (TcpClient c in clients.ToArray()) c.Close();
         }
 

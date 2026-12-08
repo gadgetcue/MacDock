@@ -71,7 +71,7 @@ namespace MacDock
             lock (cards)
                 foreach (IIslandCard c in cards)
                 {
-                    try { if (c.Visible) l.Add(c); } catch { }
+                    try { if (c.Visible) l.Add(c); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 }
             return l;
         }
@@ -99,7 +99,7 @@ namespace MacDock
             lock (cards)
                 foreach (IIslandCard c in cards)
                 {
-                    try { if (c.Visible) l.Add(c); } catch { }
+                    try { if (c.Visible) l.Add(c); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 }
             List<IIslandCard> shown = IslandCardOrder.Apply(l);
             if (IslandForm.NowPlayingOnTop) shown.RemoveAll(c => c.Id == "media"); // it has its own strip above the rows

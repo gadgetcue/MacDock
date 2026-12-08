@@ -58,7 +58,7 @@ namespace MacDock
             {
                 // A damaged file is kept aside rather than overwritten by the next save.
                 Program.Log("Calendar events: " + e.Message);
-                try { File.Copy(FilePath, FilePath + ".damaged", true); } catch { }
+                try { File.Copy(FilePath, FilePath + ".damaged", true); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 items = new List<LocalEvent>(); loaded = true; stamp = File.GetLastWriteTimeUtc(FilePath);
             }
             return items;

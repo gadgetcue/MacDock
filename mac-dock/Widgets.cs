@@ -542,7 +542,7 @@ namespace MacDock
             if (e.Button == MouseButtons.Left && dragBar != null)
             {
                 float f = Math.Max(0, Math.Min(1, (e.X - 18 * sc) / (Width - 36 * sc)));
-                try { dragBar.OnFrac(f); } catch { }
+                try { dragBar.OnFrac(f); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 dragBar.Frac = f; Invalidate();
             }
         }
@@ -605,7 +605,7 @@ namespace MacDock
                     int days = (t.Date - n.Date).Days;
                     l.Add(WidgetRow.Line(z[0], t.ToString("t", CultureInfo.CurrentCulture) + (days > 0 ? "  +1d" : days < 0 ? "  -1d" : "")));
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return l;
         }
     }
@@ -668,7 +668,7 @@ namespace MacDock
                 disk = 1f - (float)d.TotalFreeSpace / d.TotalSize;
                 diskText = Gb(d.TotalSize - d.TotalFreeSpace) + " of " + Gb(d.TotalSize);
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             try
             {
                 long rx = 0, tx = 0;
@@ -681,7 +681,7 @@ namespace MacDock
                 if (pNetAt != DateTime.MinValue && secs > 0.2) { down = Math.Max(0, (rx - pDown) / secs); up = Math.Max(0, (tx - pUp) / secs); }
                 pDown = rx; pUp = tx; pNetAt = DateTime.UtcNow;
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             Array.Copy(hist, 1, hist, 0, hist.Length - 1); hist[hist.Length - 1] = cpu;
             Array.Copy(histRam, 1, histRam, 0, histRam.Length - 1); histRam[histRam.Length - 1] = ram;
         }
@@ -754,7 +754,7 @@ namespace MacDock
             l.Add(WidgetRow.Bar("Charge", "", Pct, Charging ? Color.FromArgb(48, 209, 88) : Ramp(1 - Pct)));
             int secs = P.BatteryLifeRemaining;
             if (!Charging && secs > 0) l.Add(WidgetRow.Line("Time left", (secs / 3600) + " h " + ((secs % 3600) / 60) + " min"));
-            l.Add(WidgetRow.Buttons(WidgetRow.B("Power & battery settings", () => { try { Process.Start(new ProcessStartInfo("ms-settings:batterysaver") { UseShellExecute = true }); } catch { } })));
+            l.Add(WidgetRow.Buttons(WidgetRow.B("Power & battery settings", () => { try { Process.Start(new ProcessStartInfo("ms-settings:batterysaver") { UseShellExecute = true }); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } })));
             return l;
         }
     }
@@ -838,9 +838,9 @@ namespace MacDock
             Task.Run(() =>
             {
                 bool? a = null, b = null, c = null; float v = vol; bool m = muted;
-                try { a = DeviceFeed.RadioOn("WiFi"); b = DeviceFeed.RadioOn("Bluetooth"); c = NightLight.IsOn(); } catch { }
-                try { v = Audio.Volume; m = Audio.Muted; } catch { }
-                try { if (DateTime.Now >= hold) saver = BatterySaver.IsOn; } catch { }
+                try { a = DeviceFeed.RadioOn("WiFi"); b = DeviceFeed.RadioOn("Bluetooth"); c = NightLight.IsOn(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+                try { v = Audio.Volume; m = Audio.Muted; } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+                try { if (DateTime.Now >= hold) saver = BatterySaver.IsOn; } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 if (DateTime.Now >= hold) { wifi = a; bt = b; night = c; vol = v; muted = m; }
                 readAt = DateTime.Now; reading = false;
             });
@@ -889,9 +889,9 @@ namespace MacDock
             sr.BtnOn = new List<bool> { saver };
             l.Add(sr);
             var vr = WidgetRow.Bar("Volume", muted ? "Muted" : (int)(vol * 100) + "%", muted ? 0 : vol, Color.White);
-            vr.OnFrac = f => { try { Audio.SetLatest(f); vol = f; muted = false; hold = DateTime.Now.AddSeconds(2); } catch { } };
+            vr.OnFrac = f => { try { Audio.SetLatest(f); vol = f; muted = false; hold = DateTime.Now.AddSeconds(2); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } };
             l.Add(vr);
-            l.Add(WidgetRow.Buttons(WidgetRow.B(muted ? "Unmute" : "Mute", () => { try { Audio.Muted = !Audio.Muted; muted = !muted; hold = DateTime.Now.AddSeconds(2); } catch { } })));
+            l.Add(WidgetRow.Buttons(WidgetRow.B(muted ? "Unmute" : "Mute", () => { try { Audio.Muted = !Audio.Muted; muted = !muted; hold = DateTime.Now.AddSeconds(2); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } })));
             return l;
         }
     }

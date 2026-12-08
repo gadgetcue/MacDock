@@ -34,7 +34,6 @@ namespace MacDock
         public static event Action<Shot> Taken;
         public static bool SaveToFile { get { return SetCfg.GetBool("capture-save", true); } set { SetCfg.SetBool("capture-save", value); } }
 
-        [DllImport("dwmapi.dll")] static extern int DwmFlush();
 
         static System.Windows.Forms.Timer wait;
         static DateTime due;
@@ -67,7 +66,7 @@ namespace MacDock
         {
             if (selecting || grabbing) return;
             CancelCountdown();
-            if (CaptureCard.CloseCurrent()) DwmFlush(); // the previous popup must not be in the new picture
+            if (CaptureCard.CloseCurrent()) Native.DwmFlush(); // the previous popup must not be in the new picture
             if (kind == ShotKind.Repeat)
             {
                 rect = LastRegion;
@@ -189,7 +188,6 @@ namespace MacDock
             });
         }
 
-        [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
         [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr h);
 
         // The window alone (even where others cover it), with rounded corners and an optional soft shadow.
@@ -202,7 +200,7 @@ namespace MacDock
             using (raw)
             {
                 float s = Math.Max(96u, GetDpiForWindow(window)) / 96f;
-                return Decorate(raw, IsZoomed(window) ? 0 : 8 * s, s, shadow);
+                return Decorate(raw, Native.IsZoomed(window) ? 0 : 8 * s, s, shadow);
             }
         }
 

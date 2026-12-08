@@ -32,8 +32,6 @@ namespace MacDock
     {
         [StructLayout(LayoutKind.Sequential)] struct CursorPoint { public int X, Y; }
         [DllImport("user32.dll")] static extern bool GetCursorPos(out CursorPoint p);
-        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
-        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, IntPtr pid);
         [DllImport("user32.dll")] static extern bool AttachThreadInput(uint from, uint to, bool attach);
         [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
@@ -41,13 +39,12 @@ namespace MacDock
         // Keyboard focus, so the key that ends the screensaver is not typed into the app underneath.
         static void TakeFocus(IntPtr h)
         {
-            if (SetForegroundWindow(h) && GetForegroundWindow() == h) return;
-            uint other = GetWindowThreadProcessId(GetForegroundWindow(), IntPtr.Zero), me = GetCurrentThreadId();
+            if (Native.SetForegroundWindow(h) && Native.GetForegroundWindow() == h) return;
+            uint other = GetWindowThreadProcessId(Native.GetForegroundWindow(), IntPtr.Zero), me = GetCurrentThreadId();
             bool joined = other != 0 && other != me && AttachThreadInput(me, other, true);
-            SetForegroundWindow(h);
+            Native.SetForegroundWindow(h);
             if (joined) AttachThreadInput(me, other, false);
         }
-        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
         [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int GetExStyle(IntPtr h, int index);
         [DllImport("user32.dll", EntryPoint = "SetWindowLongW")] static extern int SetExStyle(IntPtr h, int index, int value);
 
@@ -144,7 +141,7 @@ namespace MacDock
                     w.Content = scene.Root;
                     scenes.Add(scene);
                 }
-                Action place = () => SetWindowPos(new WindowInteropHelper(w).Handle, (IntPtr)(-1), b.X, b.Y, b.Width, b.Height, 0x10);
+                Action place = () => Native.SetWindowPos(new WindowInteropHelper(w).Handle, (IntPtr)(-1), b.X, b.Y, b.Width, b.Height, 0x10);
                 w.SourceInitialized += (s, e) =>
                 {
                     IntPtr h = new WindowInteropHelper(w).Handle;
@@ -231,7 +228,7 @@ namespace MacDock
             main.Activate();
             IntPtr front = new WindowInteropHelper(main).Handle;
             TakeFocus(front);
-            Program.Log("SAVER keyboard focus: " + (GetForegroundWindow() == front));
+            Program.Log("SAVER keyboard focus: " + (Native.GetForegroundWindow() == front));
 
             // Input anywhere, focused or not. The first 0.7 s are ignored (the click on "Preview" is still ending).
             uint seen = 0; CursorPoint start = new CursorPoint(), prev = new CursorPoint(); bool armed = false; int ticks = 0;
@@ -252,7 +249,7 @@ namespace MacDock
                 else if (now != seen && p.X == prev.X && p.Y == prev.Y && !app.Windows.OfType<Window>().Any(x => x.IsActive)) End("input");
                 seen = now; prev = p;
                 // The dock, menu bar and other always-on-top windows may raise themselves: stay above them (no activate/move/size).
-                if (++ticks % 4 == 0) foreach (IntPtr h in windows) SetWindowPos(h, (IntPtr)(-1), 0, 0, 0, 0, 0x13);
+                if (++ticks % 4 == 0) foreach (IntPtr h in windows) Native.SetWindowPos(h, (IntPtr)(-1), 0, 0, 0, 0, 0x13);
             };
             watch.Start();
 
@@ -539,7 +536,7 @@ namespace MacDock
                     found.AddRange(Directory.GetFiles(dir).Where(f => types.Contains(System.IO.Path.GetExtension(f).ToLowerInvariant())));
                     foreach (string sub in Directory.GetDirectories(dir)) if ((File.GetAttributes(sub) & (FileAttributes.Hidden | FileAttributes.ReparsePoint)) == 0) todo.Enqueue(sub);
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
             var rng = new Random();
             return found.OrderBy(x => rng.Next()).ToList();
@@ -591,7 +588,7 @@ namespace MacDock
                 int v = o == null ? 1 : Convert.ToInt32(o);
                 turn = v == 3 ? 180 : v == 6 ? 90 : v == 8 ? 270 : 0;
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             var b = new BitmapImage();
             b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.StreamSource = new MemoryStream(data);
             b.DecodePixelWidth = width; b.EndInit(); b.Freeze();

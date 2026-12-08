@@ -35,7 +35,7 @@ namespace MacDock
                     if (i > 0) d[l.Substring(0, i)] = l.Substring(i + 1).Trim();
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return d;
         }
 
@@ -48,7 +48,7 @@ namespace MacDock
         {
             var d = Load();
             if (name == null) d.Remove(path); else d[path] = name;
-            try { SettingsStore.WriteLines(FilePath, d.Select(kv => kv.Key + "=" + kv.Value).ToArray()); } catch { }
+            try { SettingsStore.WriteLines(FilePath, d.Select(kv => kv.Key + "=" + kv.Value).ToArray()); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         // Returns a tinted copy (disposing the source) keeping the icon's shading.
@@ -117,7 +117,7 @@ namespace MacDock
                     if (i > 0) d[l.Substring(0, i)] = l.Substring(i + 1);
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return cache = d;
         }
 
@@ -132,7 +132,7 @@ namespace MacDock
         {
             var d = Load();
             if (string.IsNullOrWhiteSpace(name)) d.Remove(target); else d[target] = name.Trim();
-            try { SettingsStore.WriteLines(FilePath, d.Select(kv => kv.Key + "=" + kv.Value).ToArray()); } catch { }
+            try { SettingsStore.WriteLines(FilePath, d.Select(kv => kv.Key + "=" + kv.Value).ToArray()); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
     }
 }

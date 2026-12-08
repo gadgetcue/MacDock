@@ -17,7 +17,6 @@ namespace MacDock
         static readonly Color Dark_ = Color.FromArgb(30, 30, 32); // the controls are drawn white: dark in both themes
         public Surface Frame;
 
-        [System.Runtime.InteropServices.DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int value, int size);
 
         public CcSheetWindow() : base(Target)
         {
@@ -47,7 +46,7 @@ namespace MacDock
             return b;
         }
 
-        void DarkCaption() { try { int on = 1; DwmSetWindowAttribute(Handle, 20, ref on, 4); } catch { } }
+        void DarkCaption() { try { int on = 1; Native.DwmSetWindowAttribute(Handle, 20, ref on, 4); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }
         protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); DarkCaption(); }
         protected override void Reskin() { BackColor = Dark_; if (IsHandleCreated) BeginInvoke((Action)DarkCaption); }
 

@@ -23,6 +23,7 @@ namespace MacDock
         public static double Linear(double t) { return Clamp(t); }
         public static double EaseOut(double t) { t = 1 - Clamp(t); return 1 - t * t * t; }
         public static double EaseIn(double t) { t = Clamp(t); return t * t * t; }
+        public static double Smoothstep(double t) { t = Clamp(t); return t * t * (3 - 2 * t); } // gentle at both ends
         public static double EaseInOut(double t) { t = Clamp(t); return t < 0.5 ? 4 * t * t * t : 1 - Math.Pow(-2 * t + 2, 3) / 2; }
         static double Clamp(double t) { return t < 0 ? 0 : t > 1 ? 1 : t; }
     }
@@ -37,7 +38,7 @@ namespace MacDock
         public static void Refresh()
         {
             bool on = true;
-            try { if (SystemParametersInfo(0x1042, 0, ref on, 0)) Reduced = !on; } catch { }
+            try { if (SystemParametersInfo(0x1042, 0, ref on, 0)) Reduced = !on; } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             if (PcGame.Quiet) Reduced = true; // a game is being boosted
         }
     }

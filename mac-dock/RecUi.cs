@@ -301,12 +301,8 @@ namespace MacDock
     sealed class RecPicker : RecLayer
     {
         [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
-        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
-        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
-        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
         [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
-        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
         [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attr, out RECT r, int size);
         [DllImport("dwmapi.dll", EntryPoint = "DwmGetWindowAttribute")] static extern int DwmGetInt(IntPtr h, int attr, out int v, int size);
         delegate bool EnumProc(IntPtr h, IntPtr l);
@@ -331,7 +327,7 @@ namespace MacDock
             CloseAll();
             current = new RecPicker(windows, done);
             current.Show();
-            SetForegroundWindow(current.Handle);
+            Native.SetForegroundWindow(current.Handle);
             current.Activate();
         }
 
@@ -355,10 +351,10 @@ namespace MacDock
             uint me = (uint)Process.GetCurrentProcess().Id;
             EnumWindows((h, l) =>
             {
-                uint pid; GetWindowThreadProcessId(h, out pid);
+                uint pid; Native.GetWindowThreadProcessId(h, out pid);
                 int cloaked;
                 // MacDock's own app windows can be recorded; the dock, widgets, overlays and this picker can't.
-                if ((pid == me && ((GetWindowLong(h, -20) & 0x8000080) != 0 || (IsHandleCreated && h == Handle))) || !IsWindowVisible(h) || IsIconic(h) || (DwmGetInt(h, 14, out cloaked, 4) == 0 && cloaked != 0) || (GetWindowLong(h, -20) & 0x20) != 0) return true;
+                if ((pid == me && ((GetWindowLong(h, -20) & 0x8000080) != 0 || (IsHandleCreated && h == Handle))) || !Native.IsWindowVisible(h) || Native.IsIconic(h) || (DwmGetInt(h, 14, out cloaked, 4) == 0 && cloaked != 0) || (GetWindowLong(h, -20) & 0x20) != 0) return true;
                 var cls = new StringBuilder(64); GetClassName(h, cls, 64);
                 string c = cls.ToString();
                 if (c == "Progman" || c == "WorkerW" || c == "Shell_TrayWnd") return true;
@@ -530,7 +526,6 @@ namespace MacDock
     // While recording: the outline of a selected area (not in the video) and click rings (in the video).
     sealed class RecOverlays : IDisposable
     {
-        [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
 
         sealed class Outline : RecLayer
         {
@@ -567,7 +562,7 @@ namespace MacDock
             timer = new System.Windows.Forms.Timer { Interval = 15 };
             timer.Tick += (s, e) =>
             {
-                bool down = (GetAsyncKeyState(1) & 0x8000) != 0 || (GetAsyncKeyState(2) & 0x8000) != 0; // mouse buttons only
+                bool down = (Native.GetAsyncKeyState(1) & 0x8000) != 0 || (Native.GetAsyncKeyState(2) & 0x8000) != 0; // mouse buttons only
                 if (down && !wasDown) { var ring = new Ring(Cursor.Position, (int)(64 * Dpi.Of(Screen.FromPoint(Cursor.Position)))); rings.Add(ring); ring.Show(); }
                 wasDown = down;
                 for (int i = rings.Count - 1; i >= 0; i--) if (!rings[i].Step()) { rings[i].Close(); rings.RemoveAt(i); }

@@ -18,11 +18,8 @@ namespace MacDock
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
         [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, EnumProc p, IntPtr l);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int max);
-        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
-        [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
         [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out int pid);
         [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
-        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int ht, uint flags);
         [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
         [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
 
@@ -43,7 +40,7 @@ namespace MacDock
         static void Look()
         {
             if (busy || !ToastMirror.On || !IslandRules.Allows("notif")) return;
-            shown.RemoveWhere(h => !IsWindow(h) || !IsWindowVisible(h));
+            shown.RemoveWhere(h => !Native.IsWindow(h) || !Native.IsWindowVisible(h));
             IntPtr popup = Find(IntPtr.Zero);
             while (popup != IntPtr.Zero && shown.Contains(popup)) popup = Find(popup);
             if (popup == IntPtr.Zero) return;
@@ -83,7 +80,7 @@ namespace MacDock
         {
             for (IntPtr h = FindWindowEx(IntPtr.Zero, after, null, null); h != IntPtr.Zero; h = FindWindowEx(IntPtr.Zero, h, null, null))
             {
-                if (!IsWindowVisible(h)) continue;
+                if (!Native.IsWindowVisible(h)) continue;
                 bool page = false;
                 // Only a direct look at child titles: cheap, and no message is sent to hung apps.
                 EnumChildWindows(h, (c, l) =>
@@ -113,7 +110,7 @@ namespace MacDock
             for (IntPtr h = FindWindowEx(IntPtr.Zero, IntPtr.Zero, "DriveFsRoundedFrame", null); h != IntPtr.Zero; h = FindWindowEx(IntPtr.Zero, h, "DriveFsRoundedFrame", null))
             {
                 GetWindowThreadProcessId(h, out other); GetWindowRect(h, out outer);
-                if (other == pid && IsWindowVisible(h) && outer.Left <= inner.Left && outer.Top <= inner.Top && outer.Right >= inner.Right && outer.Bottom >= inner.Bottom) windows.Add(h);
+                if (other == pid && Native.IsWindowVisible(h) && outer.Left <= inner.Left && outer.Top <= inner.Top && outer.Right >= inner.Right && outer.Bottom >= inner.Bottom) windows.Add(h);
             }
 
             bool pressed = false;
@@ -127,9 +124,9 @@ namespace MacDock
                         try { ((InvokePattern)button.GetCurrentPattern(InvokePattern.Pattern)).Invoke(); }
                         catch (Exception ex) { Program.Log("drive notice: " + ex.Message); }
                     });
-                }, () => { if (!pressed && IsWindow(popup)) PostMessage(popup, 0x10 /* WM_CLOSE */, IntPtr.Zero, IntPtr.Zero); });
+                }, () => { if (!pressed && Native.IsWindow(popup)) PostMessage(popup, 0x10 /* WM_CLOSE */, IntPtr.Zero, IntPtr.Zero); });
             shown.Add(popup);
-            foreach (IntPtr h in windows) SetWindowPos(h, IntPtr.Zero, Away, Away, 0, 0, 0x1 | 0x4 | 0x10 | 0x4000); // no size, z-order or activation; async
+            foreach (IntPtr h in windows) Native.SetWindowPos(h, IntPtr.Zero, Away, Away, 0, 0, 0x1 | 0x4 | 0x10 | 0x4000); // no size, z-order or activation; async
         }
     }
 }

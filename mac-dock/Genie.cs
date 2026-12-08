@@ -27,12 +27,8 @@ namespace MacDock
 
         [DllImport("user32.dll")] static extern IntPtr SetWinEventHook(uint min, uint max, IntPtr module, WinEventProc proc, uint pid, uint tid, uint flags);
         [DllImport("user32.dll")] static extern bool UnhookWinEvent(IntPtr hook);
-        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
-        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
         [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
         [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hwnd, int index);
-        [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr hwnd, uint cmd);
-        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
         [DllImport("user32.dll")] static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder text, int count);
         [DllImport("user32.dll")] static extern bool GetWindowPlacement(IntPtr hwnd, ref WINDOWPLACEMENT placement);
         [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out int value, int size);
@@ -92,7 +88,7 @@ namespace MacDock
                     animSuppressed = false; SetCfg.SetBool("anim-suppressed", false);
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         // Maximizing or restoring the Settings window ('change', which also repaints it; UI thread): a picture of the window
@@ -146,7 +142,7 @@ namespace MacDock
                 var keys = new Timer { Interval = 15 };
                 keys.Tick += (s, e) => { try { Keys(); } catch (Exception ex) { Program.Log(ex); } };
                 keys.Start();
-                Ready(GetForegroundWindow());
+                Ready(Native.GetForegroundWindow());
                 Application.Run();
             }
             catch (Exception ex) { Program.Log(ex); }
@@ -154,8 +150,6 @@ namespace MacDock
         // Windows starts its own minimize animation before we hear about the minimize, and it cannot be cancelled afterwards, so
         // it has to be off for the window in advance: a window that is about to be minimized is the foreground one.
         static readonly System.Collections.Generic.List<IntPtr> calmed = new System.Collections.Generic.List<IntPtr>();
-        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
-        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
         const uint EVENT_SYSTEM_FOREGROUND = 0x0003, EVENT_OBJECT_LOCATIONCHANGE = 0x800B, EVENT_OBJECT_DESTROY = 0x8001, EVENT_OBJECT_SHOW = 0x8002, EVENT_OBJECT_HIDE = 0x8003;
         static readonly Dictionary<IntPtr, Rectangle> seenAt = new Dictionary<IntPtr, Rectangle>(); // the effect's thread only
 
@@ -171,7 +165,6 @@ namespace MacDock
             var o = overlay;
             if (o != null) o.Moved(hwnd, at);
         }
-        [DllImport("dwmapi.dll")] static extern int DwmFlush();
         [DllImport("dwmapi.dll", EntryPoint = "DwmGetWindowAttribute")] static extern int DwmGetWindowRect(IntPtr hwnd, int attr, out RECT value, int size);
 
         // The window as it is seen (without the invisible resize borders); only meaningful while it is not minimized.
@@ -179,14 +172,13 @@ namespace MacDock
         {
             rect = Rectangle.Empty;
             RECT r;
-            if (IsIconic(hwnd) || DwmGetWindowRect(hwnd, 9, out r, 16) != 0) return false; // DWMWA_EXTENDED_FRAME_BOUNDS
+            if (Native.IsIconic(hwnd) || DwmGetWindowRect(hwnd, 9, out r, 16) != 0) return false; // DWMWA_EXTENDED_FRAME_BOUNDS
             rect = Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom);
             // Maximized windows with their own title bars (Notepad) report a frame reaching past the screen area they show.
-            if (IsZoomed(hwnd)) rect = Rectangle.Intersect(rect, Screen.FromHandle(hwnd).WorkingArea);
+            if (Native.IsZoomed(hwnd)) rect = Rectangle.Intersect(rect, Screen.FromHandle(hwnd).WorkingArea);
             return rect.Width > 40 && rect.Height > 40;
         }
 
-        [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr hwnd);
         [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
         [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
         [DllImport("user32.dll")] static extern int GetDpiForWindow(IntPtr hwnd);
@@ -206,13 +198,12 @@ namespace MacDock
         // Minimizing from the keyboard: the stand-in goes over the front window while a Windows key is held (Win+Down) or
         // its system menu is open (Alt+Space, N), so there is no blank then either. Only whether those keys are down is
         // asked; there is no keyboard hook. A window that an app minimizes by itself gives no warning.
-        [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
         const uint EVENT_SYSTEM_MENUSTART = 0x0004, EVENT_SYSTEM_MENUEND = 0x0005;
         static bool winHeld, menuOpen;
         static int letGo; // when to take the stand-in away again; 0: nothing pending
         static int winSince;
 
-        static bool Down(int key) { return (GetAsyncKeyState(key) & 0x8000) != 0; }
+        static bool Down(int key) { return (Native.GetAsyncKeyState(key) & 0x8000) != 0; }
 
         static void Keys()
         {
@@ -227,7 +218,7 @@ namespace MacDock
             if (hold && (Down(0x25) || Down(0x26) || Down(0x27))) o.Unhover();
             // For as long as Win is held, not only when it goes down: after Win+Down has taken a maximized window down (or
             // a snap has moved it, or another window has come forward) the next Win+Down must find the stand-in there too.
-            else if (hold && (!winHeld || !Down(0x28))) HoldOver(GetForegroundWindow());
+            else if (hold && (!winHeld || !Down(0x28))) HoldOver(Native.GetForegroundWindow());
             if (!win && winHeld) letGo = Environment.TickCount + 150;
             if (win && !hold) o.Unhover();
             winHeld = win;
@@ -287,16 +278,15 @@ namespace MacDock
                 if (IsSettings(hwnd)) return; // it keeps Windows' maximize animation (see AnimateMaximize)
                 if (hwnd == IntPtr.Zero || calmed.Contains(hwnd) || !SetCfg.GetBool("genie", true) || !IsAnimatable(hwnd)) return;
                 int on = 1;
-                int hr = DwmSetWindowAttribute(hwnd, 3, ref on, 4); // DWMWA_TRANSITIONS_FORCEDISABLED
+                int hr = Native.DwmSetWindowAttribute(hwnd, 3, ref on, 4); // DWMWA_TRANSITIONS_FORCEDISABLED
                 if (hr != 0) Program.Log("GENIE calm refused 0x" + hr.ToString("X8"));
                 calmed.Add(hwnd);
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         delegate bool EnumProc(IntPtr hwnd, IntPtr param);
         [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc proc, IntPtr param);
-        [DllImport("user32.dll")] static extern bool IsWindow(IntPtr hwnd);
         static int swept = Environment.TickCount - 10000;
 
         // Windows minimized together (Win+D) are not each in front first, so every open app window is calmed now and then.
@@ -304,15 +294,15 @@ namespace MacDock
         {
             if (unchecked(Environment.TickCount - swept) < 3000) return;
             swept = Environment.TickCount;
-            calmed.RemoveAll(w => !IsWindow(w));
-            foreach (IntPtr w in new List<IntPtr>(seenAt.Keys)) if (!IsWindow(w)) seenAt.Remove(w);
+            calmed.RemoveAll(w => !Native.IsWindow(w));
+            foreach (IntPtr w in new List<IntPtr>(seenAt.Keys)) if (!Native.IsWindow(w)) seenAt.Remove(w);
             EnumWindows((w, p) => { Calm(w); if (calmed.Contains(w)) Note(w); return true; }, IntPtr.Zero);
         }
 
         static void Uncalm()
         {
             int off = 0;
-            foreach (IntPtr w in calmed.ToArray()) { try { DwmSetWindowAttribute(w, 3, ref off, 4); } catch { } }
+            foreach (IntPtr w in calmed.ToArray()) { try { Native.DwmSetWindowAttribute(w, 3, ref off, 4); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }
             calmed.Clear();
         }
 
@@ -425,7 +415,7 @@ namespace MacDock
 
         // PointerMoved after Ready: a pointer already resting on this window's minimize button (the last click's place) sends
         // no move event, and the next click there would otherwise blank.
-        internal static void ReadyFront() { if (SetCfg.GetBool("genie", true)) { Ready(GetForegroundWindow()); PointerMoved(); } }
+        internal static void ReadyFront() { if (SetCfg.GetBool("genie", true)) { Ready(Native.GetForegroundWindow()); PointerMoved(); } }
 
         // Called (on the dock's thread) to minimize a window itself: the stand-in goes up first, so there is no blank at all.
         // True: the effect runs 'minimize'. False: the caller minimizes now.
@@ -448,7 +438,7 @@ namespace MacDock
                         Calm(hwnd);
                         o.EventLag = 0;
                         if (!o.Begin(hwnd, rect, icon)) o.Cancel();
-                        else DwmFlush(); // the stand-in is on screen: now the window may go
+                        else Native.DwmFlush(); // the stand-in is on screen: now the window may go
                     }
                     finally { minimize(); } // whatever goes wrong, it still minimizes
                 });
@@ -519,7 +509,7 @@ namespace MacDock
                 if (o.Restoring(hwnd)) return true; // a second click while it flies out
                 Rectangle rect;
                 Point into, icon;
-                if (!IsIconic(hwnd) || !GenieOverlay.CopyPlace(hwnd, out rect, out into)) return false; // it comes back where it was copied
+                if (!Native.IsIconic(hwnd) || !GenieOverlay.CopyPlace(hwnd, out rect, out into)) return false; // it comes back where it was copied
                 if (!FindIcon(hwnd, out icon)) icon = into; // out of its dock icon, else out of where it went in
                 return Post(() =>
                 {
@@ -535,14 +525,14 @@ namespace MacDock
 
         static bool IsAnimatable(IntPtr hwnd)
         {
-            if (!IsWindowVisible(hwnd) || GetAncestor(hwnd, 2) != hwnd) return false; // 2 = GA_ROOT
+            if (!Native.IsWindowVisible(hwnd) || GetAncestor(hwnd, 2) != hwnd) return false; // 2 = GA_ROOT
             int ex = GetWindowLong(hwnd, GWL_EXSTYLE), style = GetWindowLong(hwnd, GWL_STYLE);
             if ((ex & WS_EX_TOOLWINDOW) != 0 && (ex & WS_EX_APPWINDOW) == 0) return false;
             if ((style & WS_CAPTION) != WS_CAPTION && (ex & WS_EX_APPWINDOW) == 0) return false;
-            if (GetWindow(hwnd, 4) != IntPtr.Zero && (ex & WS_EX_APPWINDOW) == 0) return false; // 4 = GW_OWNER: dialogs and the like
+            if (Native.GetWindow(hwnd, 4) != IntPtr.Zero && (ex & WS_EX_APPWINDOW) == 0) return false; // 4 = GW_OWNER: dialogs and the like
 
             uint pid;
-            GetWindowThreadProcessId(hwnd, out pid);
+            Native.GetWindowThreadProcessId(hwnd, out pid);
             if (pid == self && hwnd != preview && !IsSettings(hwnd)) return false;
 
             int cloaked;
@@ -632,10 +622,6 @@ namespace MacDock
     {
         const int Levels = 5;
         [DllImport("gdi32.dll")] static extern IntPtr CreateDIBSection(IntPtr hdc, ref BMIH bi, uint usage, out IntPtr bits, IntPtr section, uint offset);
-        [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr hdc);
-        [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr hdc, IntPtr obj);
-        [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
-        [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr hdc);
         [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr dst, int x, int y, int w, int h, IntPtr src, int sx, int sy, uint rop);
         [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr hwnd);
         [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr hwnd, IntPtr dc);
@@ -669,12 +655,12 @@ namespace MacDock
             try
             {
                 if (r.Width < 8 || r.Height < 8 || !Make(s, 0, r.Width, r.Height)) { s.Dispose(); return null; }
-                IntPtr mem = CreateCompatibleDC(IntPtr.Zero);
-                IntPtr old = SelectObject(mem, s.bitmaps[0]);
+                IntPtr mem = Native.CreateCompatibleDC(IntPtr.Zero);
+                IntPtr old = Native.SelectObject(mem, s.bitmaps[0]);
                 IntPtr scr = GetDC(IntPtr.Zero);
                 bool ok = BitBlt(mem, 0, 0, r.Width, r.Height, scr, r.Left, r.Top, 0x00CC0020); // SRCCOPY
                 ReleaseDC(IntPtr.Zero, scr);
-                SelectObject(mem, old); DeleteDC(mem);
+                Native.SelectObject(mem, old); Native.DeleteDC(mem);
                 if (!ok) { s.Dispose(); return null; }
 
                 int w = r.Width, h = r.Height;
@@ -745,7 +731,7 @@ namespace MacDock
         public void Dispose()
         {
             for (int i = 0; i < Levels; i++)
-                if (bitmaps[i] != IntPtr.Zero) { DeleteObject(bitmaps[i]); bitmaps[i] = IntPtr.Zero; Bits[i] = IntPtr.Zero; }
+                if (bitmaps[i] != IntPtr.Zero) { Native.DeleteObject(bitmaps[i]); bitmaps[i] = IntPtr.Zero; Bits[i] = IntPtr.Zero; }
             Count = 0;
         }
     }
@@ -805,25 +791,16 @@ namespace MacDock
         const int Compose = 2, HandoverFrames = 2, SettleFrames = 18, SettleMs = 220; // settle: time for the restored window to paint under the last picture
         int shownAt;
 
-        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
-        [DllImport("dwmapi.dll")] static extern int DwmFlush();
-        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
         [DllImport("dwmapi.dll")] static extern int DwmRegisterThumbnail(IntPtr dest, IntPtr src, out IntPtr thumb);
         [DllImport("dwmapi.dll")] static extern int DwmUnregisterThumbnail(IntPtr thumb);
         [DllImport("dwmapi.dll")] static extern int DwmUpdateThumbnailProperties(IntPtr thumb, ref ThumbProps props);
         [DllImport("dwmapi.dll")] static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd, ref Margins margins);
-        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
-        [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hwnd, int cmd);
         [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hwnd, int index);
         [DllImport("user32.dll")] static extern int GetDpiForWindow(IntPtr hwnd);
         [DllImport("dwmapi.dll")] static extern int DwmQueryThumbnailSourceSize(IntPtr thumb, out SZ size);
         [DllImport("user32.dll")] static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr dst, ref PT pptDst, ref SZ size, IntPtr src, ref PT pptSrc, uint key, ref BLEND blend, uint flags);
         [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr hwnd);
         [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr hwnd, IntPtr dc);
-        [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr hdc);
-        [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr hdc, IntPtr obj);
-        [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
-        [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr hdc);
         [DllImport("gdi32.dll")] static extern IntPtr CreateDIBSection(IntPtr hdc, ref DibHeader bi, uint usage, out IntPtr bits, IntPtr section, uint offset);
 
         [StructLayout(LayoutKind.Sequential)] struct PT { public int X, Y; }
@@ -921,10 +898,10 @@ namespace MacDock
             DwmExtendFrameIntoClientArea(Handle, ref margins);
             layer = new GenieLayer();
             int yes = 1;
-            DwmSetWindowAttribute(layer.Handle, 3, ref yes, 4); // no show / hide animation of our own windows
-            DwmSetWindowAttribute(Handle, 3, ref yes, 4);
+            Native.DwmSetWindowAttribute(layer.Handle, 3, ref yes, 4); // no show / hide animation of our own windows
+            Native.DwmSetWindowAttribute(Handle, 3, ref yes, 4);
             Cloak(true);
-            SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0010 | 0x0002 | 0x0001 | 0x0040);
+            Native.SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0010 | 0x0002 | 0x0001 | 0x0040);
             vsync = new VsyncDriver(this, Step);
             gpu = GenieGpu.Create(screen);
             new System.Threading.Thread(Paint) { IsBackground = true, Name = "genie-draw", Priority = System.Threading.ThreadPriority.AboveNormal }.Start();
@@ -955,7 +932,7 @@ namespace MacDock
         Rectangle armedRect;
 
         // Cloaked: on screen as far as Windows is concerned, but not drawn. Uncloaking shows it in the very next frame.
-        void Cloak(bool on) { int v = on ? 1 : 0; DwmSetWindowAttribute(Handle, 13, ref v, 4); } // DWMWA_CLOAK
+        void Cloak(bool on) { int v = on ? 1 : 0; Native.DwmSetWindowAttribute(Handle, 13, ref v, 4); } // DWMWA_CLOAK
 
         public bool Busy { get { return running; } }
 
@@ -963,18 +940,16 @@ namespace MacDock
 
         [DllImport("user32.dll")] static extern int SetWindowRgn(IntPtr hwnd, IntPtr region, bool redraw);
         [DllImport("gdi32.dll")] static extern IntPtr CreateRoundRectRgn(int left, int top, int right, int bottom, int width, int height);
-        [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr hwnd);
         bool hovering;          // the stand-in lies over the window whose minimize button is under the pointer
         [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint key, byte alpha, uint flags);
 
         public bool Showing(IntPtr hwnd) { return hovering && armed == hwnd; }
         public bool Hovering { get { return hovering; } }
-        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
 
         public void Hover(IntPtr hwnd)
         {
             if (running || (hovering && armed == hwnd)) return;
-            if (!IsWindowVisible(hwnd) || IsIconic(hwnd)) return; // closed or gone: its thumbnail would be the placeholder
+            if (!Native.IsWindowVisible(hwnd) || Native.IsIconic(hwnd)) return; // closed or gone: its thumbnail would be the placeholder
             Rectangle seen;
             if (armed != hwnd) Arm(hwnd);
             if (!Armed(hwnd, out seen)) return;
@@ -986,7 +961,7 @@ namespace MacDock
 
         public void Unhover()
         {
-            if (!hovering || running || IsIconic(armed)) return; // gone minimized: the stand-in is what is seen now
+            if (!hovering || running || Native.IsIconic(armed)) return; // gone minimized: the stand-in is what is seen now
             hovering = false;
             Cloak(true);
         }
@@ -995,7 +970,7 @@ namespace MacDock
             if (running) return;
             if (hovering && armed == hwnd) return; // a click on a background window's button also brings it forward
             // The next window can come forward before we hear of the minimize: the stand-in on show must stay.
-            if (hovering && IsIconic(armed)) return;
+            if (hovering && Native.IsIconic(armed)) return;
             Disarm();
             Rectangle seen;
             if (!Genie.VisibleRect(hwnd, out seen)) return;
@@ -1021,11 +996,11 @@ namespace MacDock
             DockForm dock = DockForm.Instance;
             bool under = dock != null && dock.IsHandleCreated && (underDock || !dock.Bounds.IntersectsWith(at));
             // Only the window's own rounded rectangle belongs to the overlay (the rest of it would be black).
-            int dpi = GetDpiForWindow(hwnd), round = IsZoomed(hwnd) || IsIconic(hwnd) && at == Screen.PrimaryScreen.WorkingArea ? 0 : 16 * (dpi > 0 ? dpi : 96) / 96;
+            int dpi = GetDpiForWindow(hwnd), round = Native.IsZoomed(hwnd) || Native.IsIconic(hwnd) && at == Screen.PrimaryScreen.WorkingArea ? 0 : 16 * (dpi > 0 ? dpi : 96) / 96;
             int edge = underDock ? 1 : 0; // while only hovering, the window's own one pixel outline stays in view
             SetWindowRgn(Handle, CreateRoundRectRgn(at.Left - screen.Left + edge, at.Top - screen.Top + edge, at.Right - screen.Left + 1 - edge, at.Bottom - screen.Top + 1 - edge, round, round), false);
             // One native call shows and stacks it: Form.Show() costs tens of milliseconds, with nothing on screen meanwhile.
-            SetWindowPos(Handle, under ? dock.Handle : new IntPtr(-1), 0, 0, 0, 0, 0x0010 | 0x0002 | 0x0001 | 0x0040);
+            Native.SetWindowPos(Handle, under ? dock.Handle : new IntPtr(-1), 0, 0, 0, 0, 0x0010 | 0x0002 | 0x0001 | 0x0040);
         }
 
         public void Reveal() { Cloak(false); }
@@ -1107,14 +1082,13 @@ namespace MacDock
 
         [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point p);
         [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
-        [DllImport("user32.dll")] static extern bool IsWindow(IntPtr hwnd);
 
         // The window's area as it is on screen, if no other window lies over any part of it.
         bool Uncovered(IntPtr hwnd, out Rectangle area)
         {
             Rectangle seen;
             area = Rectangle.Empty;
-            if (!IsWindow(hwnd) || !IsWindowVisible(hwnd) || !Genie.VisibleRect(hwnd, out seen)) return false;
+            if (!Native.IsWindow(hwnd) || !Native.IsWindowVisible(hwnd) || !Genie.VisibleRect(hwnd, out seen)) return false;
             area = Rectangle.Intersect(seen, screen);
             if (area.Width < 40 || area.Height < 40) return false;
             for (int i = 0; i < 7; i++)
@@ -1141,7 +1115,7 @@ namespace MacDock
             var worker = new System.Threading.Thread(() =>
             {
                 Snap s = null;
-                try { s = Snap.Grab(area, radius, smaller); } catch { }
+                try { s = Snap.Grab(area, radius, smaller); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 try
                 {
                     BeginInvoke(new Action(() =>
@@ -1187,7 +1161,7 @@ namespace MacDock
 
         public bool CanZoom { get { return !running && UseGpu; } }
 
-        void SetShown(IntPtr hwnd, bool shown) { int v = shown ? 0 : 1; DwmSetWindowAttribute(hwnd, 13, ref v, 4); }
+        void SetShown(IntPtr hwnd, bool shown) { int v = shown ? 0 : 1; Native.DwmSetWindowAttribute(hwnd, 13, ref v, 4); }
 
         Action popCovered;
         int popMs;
@@ -1207,7 +1181,7 @@ namespace MacDock
                 try { gpu.Still(data.Scan0, picture, screen, at, dock != null && dock.IsHandleCreated ? dock.Handle : new IntPtr(-1)); gpu.From = from; if (open) gpu.Pop(true, ms, solid); else gpu.Hold(solid); }
                 finally { picture.UnlockBits(data); }
             }
-            catch (Exception ex) { Program.Log(ex); try { gpu.Hide(); } catch { } return false; }
+            catch (Exception ex) { Program.Log(ex); try { gpu.Hide(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } return false; }
             source = IntPtr.Zero; snap = null; keepSnap = false; minimizing = false; onGpu = false;
             running = true; phase = 20; popCovered = covered; popMs = ms; popSolid = solid; popShrink = !open; popHidden = covered == null; zoomChange = done; zoomChanged = false;
             clock.Restart();
@@ -1221,12 +1195,12 @@ namespace MacDock
         {
             DockForm dock = DockForm.Instance;
             if (!gpu.Committed && clock.ElapsedMilliseconds < 120) return;
-            if (popCovered != null) { Action c = popCovered; popCovered = null; DwmFlush(); dock.BeginInvoke(new Action(() => { try { c(); } finally { popHidden = true; } })); return; }
+            if (popCovered != null) { Action c = popCovered; popCovered = null; Native.DwmFlush(); dock.BeginInvoke(new Action(() => { try { c(); } finally { popHidden = true; } })); return; }
             // closing: the picture stays still until the real window is gone, else both show at once as a double image
             if (popShrink)
             {
                 if (!popHidden) return;
-                popShrink = false; DwmFlush(); gpu.Pop(false, popMs, popSolid); clock.Restart();
+                popShrink = false; Native.DwmFlush(); gpu.Pop(false, popMs, popSolid); clock.Restart();
                 return;
             }
             if (clock.ElapsedMilliseconds < popMs + 20) return;
@@ -1237,7 +1211,7 @@ namespace MacDock
                 return;
             }
             if (!zoomChanged) return;
-            DwmFlush(); // the real window is on screen under the picture
+            Native.DwmFlush(); // the real window is on screen under the picture
             Cancel();
         }
 
@@ -1270,7 +1244,7 @@ namespace MacDock
             if (phase == 10)
             {
                 if (!gpu.Committed && clock.ElapsedMilliseconds < 120) return;
-                DwmFlush(); // the picture is on screen: the window under it may go
+                Native.DwmFlush(); // the picture is on screen: the window under it may go
                 SetShown(source, false);
                 // The picture starts gliding at once, while the window changes underneath it.
                 if (!glideTo.IsEmpty && Motion.Scale > 0) { glideStart = clock.ElapsedMilliseconds; gpu.Glide(zoomFrom, glideTo, (int)(280 * Motion.Scale)); }
@@ -1300,7 +1274,7 @@ namespace MacDock
                 if (amon != null) amon.BeginInvoke(new Action(amon.ZoomDone));
                 var own = Control.FromHandle(source) as MacWindow;
                 if (own != null) own.BeginInvoke(new Action(own.ZoomDone));
-                DwmFlush(); // the real window is on screen under the picture
+                Native.DwmFlush(); // the real window is on screen under the picture
                 Program.Log(string.Format("GENIE zoom {0}x{1} to {2}x{3}, window ready after {4} ms", zoomFrom.Width, zoomFrom.Height, to.Width, to.Height, clock.ElapsedMilliseconds));
                 // Activity Monitor: the glided picture is not the window's exact shape, so it dissolves into it, never blinks off.
                 if (glideStart >= 0) { fadeStart = clock.ElapsedMilliseconds; gpu.FadeOut((int)(160 * Motion.Scale)); return; }
@@ -1339,7 +1313,7 @@ namespace MacDock
             {
                 Snap s = null;
                 var took = Stopwatch.StartNew();
-                try { for (int i = 0; i < Compose; i++) DwmFlush(); s = Snap.Grab(area, radius, smaller); } catch { } // once the stand-in is on screen
+                try { for (int i = 0; i < Compose; i++) Native.DwmFlush(); s = Snap.Grab(area, radius, smaller); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } // once the stand-in is on screen
                 lock (gate)
                 {
                     if (gen != generation) { if (s != null) s.Dispose(); } // cancelled meanwhile: not the next effect's picture
@@ -1415,12 +1389,12 @@ namespace MacDock
             catch (Exception ex)
             {
                 Program.Log("GENIE on the graphics card failed, drawing on the processor from now on: " + ex);
-                try { gpu.Dispose(); } catch { }
+                try { gpu.Dispose(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 gpu = null;
                 return false;
             }
             // The stand-in stays right under the strips until their first frame is certainly on screen.
-            if (stand != IntPtr.Zero) SetWindowPos(Handle, gpu.Handle, 0, 0, 0, 0, 0x0010 | 0x0002 | 0x0001);
+            if (stand != IntPtr.Zero) Native.SetWindowPos(Handle, gpu.Handle, 0, 0, 0, 0, 0x0010 | 0x0002 | 0x0001);
             onGpu = true; flying = false;
             handover = stand != IntPtr.Zero ? HandoverFrames : 0;
             phase = 3;
@@ -1525,7 +1499,7 @@ namespace MacDock
             {
                 if (minimizing && snap != null && MinimizedDock.On) MinimizedDock.Use(hwnd, snap.Bits[0], snap.W, snap.H);
                 var done = dock.BeginInvoke(new Action(() => dock.SettleTile(hwnd)));
-                if (done.AsyncWaitHandle.WaitOne(60)) DwmFlush(); // the tile is on screen before the effect goes
+                if (done.AsyncWaitHandle.WaitOne(60)) Native.DwmFlush(); // the tile is on screen before the effect goes
             }
             catch (Exception ex) { Program.Log(ex); }
         }
@@ -1571,12 +1545,12 @@ namespace MacDock
                     minimizing ? "min" : "restore", fxStyle, rest.Width, rest.Height, firstMs, frames, lastEnd - firstMs, sumMs / frames, maxMs, gapMs, minimizing ? EventLag : 0, standMs, copyMs, presentMs / frames));
             frames = 0;
             lock (gate) { generation++; if (shot != null) { shot.Dispose(); shot = null; } shotFailed = false; }
-            if (layer != null && !layer.IsDisposed) ShowWindow(layer.Handle, 0);
+            if (layer != null && !layer.IsDisposed) Native.ShowWindow(layer.Handle, 0);
             DropStand();
             if (!IsDisposed) Cloak(true);
             Snap s = snap;
             snap = null;
-            if (s != null && !keepSnap) { try { s.Dispose(); } catch { } }
+            if (s != null && !keepSnap) { try { s.Dispose(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }
             if (flew)
             {
                 Genie.Rebuild();
@@ -1588,7 +1562,7 @@ namespace MacDock
         {
             armed = IntPtr.Zero;
             if (hovering) { hovering = false; if (!running) Cloak(true); }
-            if (stand != IntPtr.Zero) { try { DwmUnregisterThumbnail(stand); } catch { } stand = IntPtr.Zero; }
+            if (stand != IntPtr.Zero) { try { DwmUnregisterThumbnail(stand); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } stand = IntPtr.Zero; }
         }
 
         // The copy exists: build the layer's bitmap and draw the first frame (the window exactly where it was, or, restoring,
@@ -1605,10 +1579,10 @@ namespace MacDock
             DockForm dock = DockForm.Instance;
             // Under the dock, so the window disappears into its icon.
             IntPtr after = dock != null && dock.IsHandleCreated ? dock.Handle : new IntPtr(-1);
-            SetWindowPos(layer.Handle, after, 0, 0, 0, 0, 0x0010 | 0x0002 | 0x0001 | 0x0040);
+            Native.SetWindowPos(layer.Handle, after, 0, 0, 0, 0, 0x0010 | 0x0002 | 0x0001 | 0x0040);
             if (stand != IntPtr.Zero)
             {
-                SetWindowPos(Handle, layer.Handle, 0, 0, 0, 0, 0x0010 | 0x0002 | 0x0001); // the stand-in stays right under the first frame
+                Native.SetWindowPos(Handle, layer.Handle, 0, 0, 0, 0, 0x0010 | 0x0002 | 0x0001); // the stand-in stays right under the first frame
                 handover = HandoverFrames;
             }
             clock.Restart();
@@ -1642,8 +1616,8 @@ namespace MacDock
                 var bi = new DibHeader { size = Marshal.SizeOf(typeof(DibHeader)), width = w, height = -h, planes = 1, bpp = 32 };
                 dib[b] = CreateDIBSection(IntPtr.Zero, ref bi, 0, out dibBits[b], IntPtr.Zero, 0);
                 if (dib[b] == IntPtr.Zero || dibBits[b] == IntPtr.Zero) { ReleaseDib(); return false; }
-                dibDc[b] = CreateCompatibleDC(IntPtr.Zero);
-                dibOld[b] = SelectObject(dibDc[b], dib[b]);
+                dibDc[b] = Native.CreateCompatibleDC(IntPtr.Zero);
+                dibOld[b] = Native.SelectObject(dibDc[b], dib[b]);
             }
             dibWide = w; dibHigh = h;
             return true;
@@ -1653,8 +1627,8 @@ namespace MacDock
         {
             for (int b = 0; b < Buffers; b++)
             {
-                if (dibDc[b] != IntPtr.Zero) { SelectObject(dibDc[b], dibOld[b]); DeleteDC(dibDc[b]); dibDc[b] = IntPtr.Zero; }
-                if (dib[b] != IntPtr.Zero) { DeleteObject(dib[b]); dib[b] = IntPtr.Zero; }
+                if (dibDc[b] != IntPtr.Zero) { Native.SelectObject(dibDc[b], dibOld[b]); Native.DeleteDC(dibDc[b]); dibDc[b] = IntPtr.Zero; }
+                if (dib[b] != IntPtr.Zero) { Native.DeleteObject(dib[b]); dib[b] = IntPtr.Zero; }
                 dibBits[b] = IntPtr.Zero;
             }
         }
@@ -1671,10 +1645,10 @@ namespace MacDock
             if (phase >= 10) { ZoomStep(); return; }
             if (phase == 4)
             {
-                if (!IsIconic(source)) // else the watchdog ends it
+                if (!Native.IsIconic(source)) // else the watchdog ends it
                 {
                     if (settle == SettleFrames) { settle = 0; shownAt = Environment.TickCount; }
-                    else if (unchecked(Environment.TickCount - shownAt) >= SettleMs) { DwmFlush(); Cancel(); }
+                    else if (unchecked(Environment.TickCount - shownAt) >= SettleMs) { Native.DwmFlush(); Cancel(); }
                 }
                 return;
             }
@@ -1834,7 +1808,7 @@ namespace MacDock
             double before = since.Elapsed.TotalMilliseconds;
             UpdateLayeredWindow(layer.Handle, IntPtr.Zero, ref origin, ref size, dibDc[f.Buffer], ref srcPt, 0, ref blend, 2);
             presentMs += since.Elapsed.TotalMilliseconds - before;
-            if ((GetWindowLong(layer.Handle, -16) & 0x10000000) == 0) ShowWindow(layer.Handle, 4); // SW_SHOWNOACTIVATE
+            if ((GetWindowLong(layer.Handle, -16) & 0x10000000) == 0) Native.ShowWindow(layer.Handle, 4); // SW_SHOWNOACTIVATE
         }
         // One screen row: clears the area around the window, then samples the copy (bilinear, from the half-size copy that
         // matches the squeeze) across the row's width, with a soft one pixel edge.
@@ -1904,14 +1878,14 @@ namespace MacDock
         {
             if (disposing)
             {
-                try { Cancel(); } catch { }
+                try { Cancel(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 closing = true; paintGo.Set();
-                try { if (gpu != null) { gpu.Dispose(); gpu = null; } } catch { }
-                try { ReleaseDib(); } catch { }
-                try { vsync.Dispose(); } catch { }
-                try { watchdog.Dispose(); } catch { }
-                try { if (layer != null) layer.Dispose(); } catch { }
-                lock (cache) { foreach (var kv in cache) { try { kv.Value.Dispose(); } catch { } } cache.Clear(); }
+                try { if (gpu != null) { gpu.Dispose(); gpu = null; } } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+                try { ReleaseDib(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+                try { vsync.Dispose(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+                try { watchdog.Dispose(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+                try { if (layer != null) layer.Dispose(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+                lock (cache) { foreach (var kv in cache) { try { kv.Value.Dispose(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } } cache.Clear(); }
             }
             base.Dispose(disposing);
         }

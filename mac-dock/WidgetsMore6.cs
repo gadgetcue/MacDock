@@ -475,16 +475,8 @@ namespace MacDock
     {
         delegate bool EnumProc(IntPtr h, IntPtr l);
         [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
-        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
-        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
-        [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
         [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int index);
         [DllImport("user32.dll")] static extern int GetWindowTextLength(IntPtr h);
-        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
-        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
-        [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
-        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
-        [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Win32.RECT r);
         [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attr, out Win32.RECT r, int size);
         [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attr, out int v, int size);
 
@@ -505,26 +497,26 @@ namespace MacDock
         // A normal app window: visible, not minimized, titled, not a tool window, not cloaked, not MacDock's own.
         static bool IsApp(IntPtr h)
         {
-            if (h == IntPtr.Zero || !IsWindowVisible(h) || IsIconic(h) || GetWindowTextLength(h) == 0) return false;
+            if (h == IntPtr.Zero || !Native.IsWindowVisible(h) || Native.IsIconic(h) || GetWindowTextLength(h) == 0) return false;
             if ((GetWindowLong(h, -20) & (0x80 | 0x08000000)) != 0) return false;
             int cloaked; if (DwmGetWindowAttribute(h, 14, out cloaked, 4) == 0 && cloaked != 0) return false;
-            uint pid; GetWindowThreadProcessId(h, out pid);
+            uint pid; Native.GetWindowThreadProcessId(h, out pid);
             return pid != (uint)Process.GetCurrentProcess().Id;
         }
         static List<IntPtr> Windows_() { var l = new List<IntPtr>(); EnumWindows((h, p) => { if (IsApp(h)) l.Add(h); return true; }, IntPtr.Zero); return l; }
-        static IntPtr Front() { IntPtr f = GetForegroundWindow(); return IsApp(f) ? f : Windows_().FirstOrDefault(); }
+        static IntPtr Front() { IntPtr f = Native.GetForegroundWindow(); return IsApp(f) ? f : Windows_().FirstOrDefault(); }
 
         static Rectangle R(Win32.RECT r) { return Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom); }
 
         // Puts the window's visible frame (without the invisible resize borders) at the target.
         static void Place(IntPtr h, Rectangle t)
         {
-            if (IsZoomed(h) || IsIconic(h)) ShowWindow(h, 9);
+            if (Native.IsZoomed(h) || Native.IsIconic(h)) Native.ShowWindow(h, 9);
             Win32.RECT outer, seen; int l = 0, top = 0, r = 0, b = 0;
-            if (GetWindowRect(h, out outer) && DwmGetWindowAttribute(h, 9, out seen, Marshal.SizeOf(typeof(Win32.RECT))) == 0)
+            if (Native.GetWindowRect(h, out outer) && DwmGetWindowAttribute(h, 9, out seen, Marshal.SizeOf(typeof(Win32.RECT))) == 0)
             { Rectangle o = R(outer), v = R(seen); l = v.Left - o.Left; top = v.Top - o.Top; r = o.Right - v.Right; b = o.Bottom - v.Bottom; }
             const uint flags = 0x0004 | 0x0010 | 0x4000; // no z-order change, no activate, async
-            SetWindowPos(h, IntPtr.Zero, t.Left - l, t.Top - top, t.Width + l + r, t.Height + top + b, flags);
+            Native.SetWindowPos(h, IntPtr.Zero, t.Left - l, t.Top - top, t.Width + l + r, t.Height + top + b, flags);
         }
 
         // Fractions of the work area: x, y, width, height.
@@ -566,7 +558,7 @@ namespace MacDock
 
         static string Exe(IntPtr h)
         {
-            try { uint pid; GetWindowThreadProcessId(h, out pid); using (var p = Process.GetProcessById((int)pid)) return p.ProcessName; }
+            try { uint pid; Native.GetWindowThreadProcessId(h, out pid); using (var p = Process.GetProcessById((int)pid)) return p.ProcessName; }
             catch { return null; }
         }
 

@@ -244,7 +244,7 @@ namespace MacDock
         static void CheckOpens(string made)
         {
             try { PdfPages.Render(made, (b, w, h, i, n) => { }); }
-            catch { try { File.Delete(made); } catch { } throw new IOException("This PDF can't be rewritten safely"); }
+            catch { try { File.Delete(made); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } throw new IOException("This PDF can't be rewritten safely"); }
         }
 
         static ImageResult Rasterise(string path, int targetKb, string outDir, ImageResult result)
@@ -412,7 +412,7 @@ namespace MacDock
                 try { fs = new FileStream(target, FileMode.CreateNew); }
                 catch (IOException) { if (File.Exists(target)) continue; throw; }
                 try { using (fs) fs.Write(data, 0, data.Length); }
-                catch { try { File.Delete(target); } catch { } throw; } // only our own half-written file
+                catch { try { File.Delete(target); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } throw; } // only our own half-written file
                 return target;
             }
         }

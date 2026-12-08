@@ -14,8 +14,6 @@ namespace MacDock
     static class SnapGroups
     {
         [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attr, out Win32.RECT r, int size);
-        [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
-        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
 
         static Rectangle Bounds(IntPtr h)
         {
@@ -28,12 +26,11 @@ namespace MacDock
 
         // 'ordered' is the visible windows, front-most first. Returns groups of 2 to 4 snapped windows.
         [DllImport("user32.dll")] static extern IntPtr GetTopWindow(IntPtr h);
-        [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint cmd);
 
         public static List<List<IntPtr>> FindAmong(ICollection<IntPtr> all)
         {
             var ordered = new List<IntPtr>();
-            for (IntPtr h = GetTopWindow(IntPtr.Zero); h != IntPtr.Zero && ordered.Count < all.Count; h = GetWindow(h, 2))
+            for (IntPtr h = GetTopWindow(IntPtr.Zero); h != IntPtr.Zero && ordered.Count < all.Count; h = Native.GetWindow(h, 2))
                 if (all.Contains(h)) ordered.Add(h);
             var found = Find(ordered);
             // A group whose windows were minimized stays in the dock (so a click can restore it) until a window closes.
@@ -41,7 +38,7 @@ namespace MacDock
             foreach (var k in known)
             {
                 bool alive = true, anyMin = false, overlap = false;
-                foreach (IntPtr h in k) { if (!IsWindow(h) || !all.Contains(h)) alive = false; else if (IsIconic(h)) anyMin = true; }
+                foreach (IntPtr h in k) { if (!Native.IsWindow(h) || !all.Contains(h)) alive = false; else if (Native.IsIconic(h)) anyMin = true; }
                 foreach (var f in found) foreach (IntPtr h in f) if (k.Contains(h)) overlap = true;
                 if (alive && anyMin && !overlap) next.Add(k);
             }
@@ -49,7 +46,6 @@ namespace MacDock
             return next;
         }
 
-        [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
         static List<List<IntPtr>> known = new List<List<IntPtr>>();
 
         public static List<List<IntPtr>> Find(List<IntPtr> ordered)
@@ -60,7 +56,7 @@ namespace MacDock
             {
                 try
                 {
-                    if (IsIconic(h) || IsZoomed(h)) continue;
+                    if (Native.IsIconic(h) || Native.IsZoomed(h)) continue;
                     Rectangle b = Bounds(h);
                     if (b.IsEmpty) continue;
                     Screen s = Screen.FromRectangle(b);
@@ -74,7 +70,7 @@ namespace MacDock
                     if (!byScreen.TryGetValue(s.DeviceName, out l)) byScreen[s.DeviceName] = l = new List<KeyValuePair<IntPtr, Rectangle>>();
                     l.Add(new KeyValuePair<IntPtr, Rectangle>(h, b));
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
             foreach (var kv in byScreen)
             {

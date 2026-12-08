@@ -14,10 +14,6 @@ namespace MacDock
     {
         [StructLayout(LayoutKind.Sequential)] struct Blend { public byte Op, Flags, Alpha, Format; }
         [DllImport("msimg32.dll")] static extern bool AlphaBlend(IntPtr dst, int x, int y, int w, int h, IntPtr src, int sx, int sy, int sw, int sh, Blend blend);
-        [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
-        [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr obj);
-        [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
-        [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
 
         const double Ms = 160;
         readonly Control owner;
@@ -64,9 +60,9 @@ namespace MacDock
             if (!clock.IsRunning) clock.Start();
             double t = clock.Elapsed.TotalMilliseconds / Ms;
             if (t >= 1) { Drop(); return; } // a window easing to a new size keeps the old picture at its own size
-            IntPtr dc = g.GetHdc(), mem = CreateCompatibleDC(dc), old = SelectObject(mem, bitmap);
+            IntPtr dc = g.GetHdc(), mem = Native.CreateCompatibleDC(dc), old = Native.SelectObject(mem, bitmap);
             AlphaBlend(dc, 0, 0, size.Width, size.Height, mem, 0, 0, size.Width, size.Height, new Blend { Alpha = (byte)(255 * (1 - Tokens.EaseOut(t))) });
-            SelectObject(mem, old); DeleteDC(mem); g.ReleaseHdc(dc);
+            Native.SelectObject(mem, old); Native.DeleteDC(mem); g.ReleaseHdc(dc);
             if (driver == null) driver = new VsyncDriver(owner, () =>
             {
                 if (owner.IsDisposed) return;
@@ -84,7 +80,7 @@ namespace MacDock
             owner.Invalidate();
         }
 
-        void Free() { if (bitmap != IntPtr.Zero) { DeleteObject(bitmap); bitmap = IntPtr.Zero; } }
+        void Free() { if (bitmap != IntPtr.Zero) { Native.DeleteObject(bitmap); bitmap = IntPtr.Zero; } }
     }
 
     partial class MacWindow

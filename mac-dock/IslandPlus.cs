@@ -382,7 +382,7 @@ namespace MacDock
             {
                 string path = app;
                 Image icon = null;
-                try { icon = ShellIcons.Load(path, 48); } catch { }
+                try { icon = ShellIcons.Load(path, 48); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 items.Add(new QuickBar.Item { Label = Typography.Safe(Path.GetFileNameWithoutExtension(path)), Glyph = "window", Icon = icon, Run = delegate { ClosePanel(); Process.Start(path); } });
             }
             ClosePanel();

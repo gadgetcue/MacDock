@@ -95,7 +95,7 @@ namespace MacDock
                 if (final == null) continue;
                 fresh.Remove(final);
                 var item = new DownloadItem { Path = Path.Combine(Folder(), final), Name = final, Done = true, Changed = now };
-                try { item.Size = new FileInfo(item.Path).Length; } catch { }
+                try { item.Size = new FileInfo(item.Path).Length; } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 done.RemoveAll(x => x.Path == item.Path);
                 done.Insert(0, item);
                 lock (gate) finished.Enqueue(item);
@@ -142,7 +142,7 @@ namespace MacDock
             string target = d.Done && File.Exists(d.Path) ? d.Path : Folder();
             System.Threading.ThreadPool.QueueUserWorkItem(delegate
             {
-                try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); } catch { }
+                try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             });
         }
 

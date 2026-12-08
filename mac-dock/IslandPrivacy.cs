@@ -49,7 +49,7 @@ namespace MacDock
                             }
                     }
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
             PrivacyLive.Scan((kind, pid) =>
             {

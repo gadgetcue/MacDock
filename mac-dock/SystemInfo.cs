@@ -116,7 +116,7 @@ namespace MacDock
                         catch { TempC = -1; }
                     });
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         public static string Speed(long bps)
@@ -148,7 +148,7 @@ namespace MacDock
                         kind = NetKind.Ethernet;
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             Net = kind;
             nics = new NetworkInterface[0]; // re-read the adapter list next sample
         }
@@ -170,7 +170,7 @@ namespace MacDock
             ui = SynchronizationContext.Current;
             ThreadPool.QueueUserWorkItem(_ => { AppDirectory.Build(); MissionControl.Preload();
                 DockForm d = DockForm.Instance; // icons built before the app list existed (Store apps) are rebuilt now
-                try { if (d != null && d.IsHandleCreated) d.BeginInvoke((Action)d.RefreshIcons); } catch { } }); // friendly app names for notifications and search
+                try { if (d != null && d.IsHandleCreated) d.BeginInvoke((Action)d.RefreshIcons); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }); // friendly app names for notifications and search
             var thread = new Thread(Loop) { IsBackground = true, Name = "MacDock feed" };
             thread.SetApartmentState(ApartmentState.MTA);
             thread.Start();

@@ -9,8 +9,6 @@ namespace MacDock
 {
     static class CalculatorKey
     {
-        [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint vk);
-        [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h, int id);
 
         public static bool On { get { return SetCfg.GetBool("calculator-key", true); } }
 
@@ -24,8 +22,8 @@ namespace MacDock
             {
                 if (sink == null) { sink = new Sink(); sink.CreateHandle(new CreateParams()); }
                 if (On == held) return;
-                if (!On) { UnregisterHotKey(sink.Handle, 1); held = false; return; }
-                held = RegisterHotKey(sink.Handle, 1, 0x4000, 0xB7); // MOD_NOREPEAT, VK_LAUNCH_APP2
+                if (!On) { Native.UnregisterHotKey(sink.Handle, 1); held = false; return; }
+                held = Native.RegisterHotKey(sink.Handle, 1, 0x4000, 0xB7); // MOD_NOREPEAT, VK_LAUNCH_APP2
                 if (!held) Program.Log("Calculator key is taken by another app");
             }
             catch (Exception ex) { Program.Log(ex); }

@@ -46,9 +46,6 @@ namespace MacDock
 
         [DllImport("CoreMessaging.dll")] static extern int CreateDispatcherQueueController(DispatcherQueueOptions options, out IntPtr controller);
         [DllImport("d3d11.dll")] static extern int D3D11CreateDevice(IntPtr adapter, int driverType, IntPtr software, int flags, IntPtr levels, int count, int sdk, out IntPtr device, out int level, out IntPtr context);
-        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int value, int size);
-        [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint cmd);
-        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
 
         sealed class Win : NativeWindow
         {
@@ -126,8 +123,8 @@ namespace MacDock
             // popup; tool window, no-activate, no redirection bitmap, layered, click-through, topmost
             window.CreateHandle(new CreateParams { Style = unchecked((int)0x80000000), ExStyle = 0x80 | 0x08000000 | 0x00200000 | 0x80000 | 0x20 | 0x8, X = -32000, Y = -32000, Width = 16, Height = 16 });
             int yes = 1;
-            DwmSetWindowAttribute(window.Handle, 3, ref yes, 4);  // no show / hide animation
-            DwmSetWindowAttribute(window.Handle, 33, ref yes, 4); // square corners
+            Native.DwmSetWindowAttribute(window.Handle, 3, ref yes, 4);  // no show / hide animation
+            Native.DwmSetWindowAttribute(window.Handle, 33, ref yes, 4); // square corners
             Cloak(true);
             IntPtr raw;
             int hr = ((ICompositorDesktopInterop)(object)compositor).CreateDesktopWindowTarget(window.Handle, false, out raw);
@@ -138,11 +135,11 @@ namespace MacDock
             target.Root = Root;
         }
 
-        void Cloak(bool on) { int v = on ? 1 : 0; DwmSetWindowAttribute(window.Handle, 13, ref v, 4); }
+        void Cloak(bool on) { int v = on ? 1 : 0; Native.DwmSetWindowAttribute(window.Handle, 13, ref v, 4); }
 
         public void Show(Rectangle bounds, bool seen = true)
         {
-            SetWindowPos(window.Handle, new IntPtr(-1), bounds.X, bounds.Y, bounds.Width, bounds.Height, 0x0010 | 0x0040);
+            Native.SetWindowPos(window.Handle, new IntPtr(-1), bounds.X, bounds.Y, bounds.Width, bounds.Height, 0x0010 | 0x0040);
             Cloak(!seen);
         }
 
@@ -151,9 +148,9 @@ namespace MacDock
         // Like Show, but just above one ordinary window instead of above everything (a desktop widget).
         public void ShowAbove(Rectangle bounds, IntPtr below)
         {
-            SetWindowPos(window.Handle, new IntPtr(-2), bounds.X, bounds.Y, bounds.Width, bounds.Height, 0x0010);
-            IntPtr prev = GetWindow(below, 3);
-            SetWindowPos(window.Handle, prev, bounds.X, bounds.Y, bounds.Width, bounds.Height, 0x0010 | 0x0040);
+            Native.SetWindowPos(window.Handle, new IntPtr(-2), bounds.X, bounds.Y, bounds.Width, bounds.Height, 0x0010);
+            IntPtr prev = Native.GetWindow(below, 3);
+            Native.SetWindowPos(window.Handle, prev, bounds.X, bounds.Y, bounds.Width, bounds.Height, 0x0010 | 0x0040);
             Cloak(false);
         }
 
@@ -161,7 +158,7 @@ namespace MacDock
         public CompositionBrush Backdrop()
         {
             int on = 1;
-            DwmSetWindowAttribute(window.Handle, 17, ref on, 4); // DWMWA_USE_HOSTBACKDROPBRUSH
+            Native.DwmSetWindowAttribute(window.Handle, 17, ref on, 4); // DWMWA_USE_HOSTBACKDROPBRUSH
             CompositionBrush b = compositor.CreateHostBackdropBrush();
             owned.Add(b);
             return b;
@@ -202,7 +199,7 @@ namespace MacDock
             try
             {
                 Cloak(true);
-                SetWindowPos(window.Handle, IntPtr.Zero, -32000, -32000, 16, 16, 0x0010 | 0x0004 | 0x0080);
+                Native.SetWindowPos(window.Handle, IntPtr.Zero, -32000, -32000, 16, 16, 0x0010 | 0x0004 | 0x0080);
                 Root.Children.RemoveAll();
                 Root.Opacity = 1;
                 for (int i = owned.Count - 1; i >= 0; i--) owned[i].Dispose();

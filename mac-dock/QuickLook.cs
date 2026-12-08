@@ -25,10 +25,6 @@ namespace MacDock
         public const string Target = "macdock:quicklook";
         public static bool Enabled { get { return SetCfg.GetBool("quicklook", true); } }
 
-        [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint vk);
-        [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h, int id);
-        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
-        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int max);
         [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr h);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
@@ -65,8 +61,8 @@ namespace MacDock
                 IntPtr fg;
                 bool want = Enabled && InFileList(out fg);
                 if (want == held) return;
-                if (want) held = RegisterHotKey(sink.Handle, 1, 0x4000, 0x20); // MOD_NOREPEAT, Space
-                else { UnregisterHotKey(sink.Handle, 1); held = false; }
+                if (want) held = Native.RegisterHotKey(sink.Handle, 1, 0x4000, 0x20); // MOD_NOREPEAT, Space
+                else { Native.UnregisterHotKey(sink.Handle, 1); held = false; }
             }
             catch (Exception ex) { Program.Log(ex); watch.Stop(); }
         }
@@ -75,13 +71,13 @@ namespace MacDock
 
         static bool InFileList(out IntPtr fg)
         {
-            fg = GetForegroundWindow();
+            fg = Native.GetForegroundWindow();
             if (fg == IntPtr.Zero) return false;
             string top = ClassOf(fg);
             if (top != "CabinetWClass" && top != "Progman" && top != "WorkerW") return false;
             uint pid;
             var info = new GuiInfo(); info.cbSize = Marshal.SizeOf(typeof(GuiInfo));
-            if (!GetGUIThreadInfo(GetWindowThreadProcessId(fg, out pid), ref info) || info.focus == IntPtr.Zero || info.menuOwner != IntPtr.Zero) return false;
+            if (!GetGUIThreadInfo(Native.GetWindowThreadProcessId(fg, out pid), ref info) || info.focus == IntPtr.Zero || info.menuOwner != IntPtr.Zero) return false;
             string cls = ClassOf(info.focus);
             if (cls != "DirectUIHWND" && cls != "SysListView32") return false;
             for (IntPtr h = GetParent(info.focus); h != IntPtr.Zero; h = GetParent(h))
@@ -316,7 +312,7 @@ namespace MacDock
                     int v = o == null ? 1 : Convert.ToInt32(o);
                     turn = v == 3 ? 180 : v == 6 ? 90 : v == 8 ? 270 : 0;
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 double k = Math.Min(1.0, max / Math.Max(f.PixelWidth, f.PixelHeight));
                 if (k < 1) f = new Wmi.TransformedBitmap(f, new System.Windows.Media.ScaleTransform(k, k));
                 var c = new Wmi.FormatConvertedBitmap(f, System.Windows.Media.PixelFormats.Pbgra32, null, 0);

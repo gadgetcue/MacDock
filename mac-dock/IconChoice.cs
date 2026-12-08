@@ -32,14 +32,14 @@ namespace MacDock
                         if (p.Length >= 2 && p[0].Length > 0) map[p[0]] = new[] { p[1], p.Length > 2 ? p[2] : "" };
                     }
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 return map;
             }
         }
 
         static void Save()
         {
-            try { lock (gate) SettingsStore.WriteLines(FilePath, Load().Select(kv => kv.Key + "|" + kv.Value[0] + "|" + kv.Value[1]).ToArray()); } catch { }
+            try { lock (gate) SettingsStore.WriteLines(FilePath, Load().Select(kv => kv.Key + "|" + kv.Value[0] + "|" + kv.Value[1]).ToArray()); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         public static bool GlobalOriginal { get { return SetCfg.GetBool("original-icons", false); } }
@@ -113,7 +113,7 @@ namespace MacDock
                 Action a = () => { try { IconPack.Reset(); MissionControl.IconsChanged(); d.RefreshIcons(); } catch (Exception ex) { Program.Log(ex); } };
                 if (d != null && d.IsHandleCreated) d.BeginInvoke(a);
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         public static void AddMenu(List<MenuEntry> list, string target, string label, Control host)

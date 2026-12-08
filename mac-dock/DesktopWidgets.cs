@@ -55,12 +55,7 @@ namespace MacDock
         [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc proc, IntPtr l);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
         [DllImport("user32.dll")] static extern IntPtr GetTopWindow(IntPtr h);
-        [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint cmd);
-        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
-        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
         [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int GetWindowLong(IntPtr h, int index);
-        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
-        [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Win32.RECT r);
         [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attr, out int value, int size);
 
         static DeskFile file;
@@ -136,7 +131,7 @@ namespace MacDock
             catch (Exception e)
             {
                 Program.Log("Desktop widgets file: " + e.Message);
-                try { File.Copy(FilePath, FilePath + ".damaged", true); } catch { }
+                try { File.Copy(FilePath, FilePath + ".damaged", true); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
         }
 
@@ -347,7 +342,7 @@ namespace MacDock
 
         static IntPtr DesktopHost()
         {
-            if (desk != IntPtr.Zero && IsWindowVisible(desk) && FindWindowEx(desk, IntPtr.Zero, "SHELLDLL_DefView", null) != IntPtr.Zero) return desk;
+            if (desk != IntPtr.Zero && Native.IsWindowVisible(desk) && FindWindowEx(desk, IntPtr.Zero, "SHELLDLL_DefView", null) != IntPtr.Zero) return desk;
             desk = IntPtr.Zero;
             EnumWindows((h, l) =>
             {
@@ -359,19 +354,19 @@ namespace MacDock
 
         static bool AppWindow(IntPtr h)
         {
-            if (!IsWindowVisible(h) || IsIconic(h)) return false;
-            uint pid; GetWindowThreadProcessId(h, out pid);
+            if (!Native.IsWindowVisible(h) || Native.IsIconic(h)) return false;
+            uint pid; Native.GetWindowThreadProcessId(h, out pid);
             int cloaked; Win32.RECT r;
             if (pid == self)
             {
                 // MacDock's own ordinary windows (Settings, panels) count too; its topmost ones are above anyway.
                 var own = Control.FromHandle(h) as Form;
                 if (own == null || own is DeskWindow || (GetWindowLong(h, -20) & 0x8) != 0) return false;
-                return GetWindowRect(h, out r) && r.Right - r.Left >= 80 && r.Bottom - r.Top >= 60;
+                return Native.GetWindowRect(h, out r) && r.Right - r.Left >= 80 && r.Bottom - r.Top >= 60;
             }
             if ((DwmGetWindowAttribute(h, 14, out cloaked, 4) == 0 && cloaked != 0)) return false;
             if ((GetWindowLong(h, -20) & 0x80) != 0) return false; // other apps' tool windows
-            if (!GetWindowRect(h, out r) || r.Right - r.Left < 80 || r.Bottom - r.Top < 60) return false;
+            if (!Native.GetWindowRect(h, out r) || r.Right - r.Left < 80 || r.Bottom - r.Top < 60) return false;
             string c = ClassOf(h);
             return c != "Progman" && c != "WorkerW" && c != "Shell_TrayWnd" && c != "Shell_SecondaryTrayWnd";
         }
@@ -385,7 +380,7 @@ namespace MacDock
             IntPtr host = DesktopHost();
             if (host == IntPtr.Zero) return;
             bool seen = false, covering = false;
-            for (IntPtr h = GetTopWindow(IntPtr.Zero); h != IntPtr.Zero; h = GetWindow(h, 2))
+            for (IntPtr h = GetTopWindow(IntPtr.Zero); h != IntPtr.Zero; h = Native.GetWindow(h, 2))
             {
                 if (h == me) { seen = true; continue; }
                 if (h == host)
@@ -394,7 +389,7 @@ namespace MacDock
                     {
                         // The desktop is above the widget (Show Desktop raised it, or the widget sank under it).
                         if (!ShowOnDesktop && AnyAppBelow(host)) return;
-                        IntPtr prev = GetWindow(host, 3);
+                        IntPtr prev = Native.GetWindow(host, 3);
                         bool top = prev == IntPtr.Zero || (GetWindowLong(prev, -20) & 0x8) != 0;
                         DeskWindow.Order(me, top ? IntPtr.Zero : prev);
                     }
@@ -407,7 +402,7 @@ namespace MacDock
 
         static bool AnyAppBelow(IntPtr host)
         {
-            for (IntPtr h = GetWindow(host, 2); h != IntPtr.Zero; h = GetWindow(h, 2)) if (AppWindow(h)) return true;
+            for (IntPtr h = Native.GetWindow(host, 2); h != IntPtr.Zero; h = Native.GetWindow(h, 2)) if (AppWindow(h)) return true;
             return false;
         }
 
@@ -493,7 +488,6 @@ namespace MacDock
     sealed partial class DeskWindow : Form
     {
         public float CornerRadius { get { return DeskArt.Radius * scale; } } // for the screenshot picker
-        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
         [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point p);
         [StructLayout(LayoutKind.Sequential)] struct WINDOWPOS { public IntPtr Hwnd, After; public int X, Y, Cx, Cy; public uint Flags; }
 
@@ -501,7 +495,7 @@ namespace MacDock
         public static void Order(IntPtr h, IntPtr after)
         {
             ordering = true;
-            try { SetWindowPos(h, after, 0, 0, 0, 0, 0x1 | 0x2 | 0x10); } // keep size, position and activation
+            try { Native.SetWindowPos(h, after, 0, 0, 0, 0, 0x1 | 0x2 | 0x10); } // keep size, position and activation
             finally { ordering = false; }
         }
 

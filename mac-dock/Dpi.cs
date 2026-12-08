@@ -22,7 +22,7 @@ namespace MacDock
                 uint x, y;
                 if (m != IntPtr.Zero && GetDpiForMonitor(m, 0, out x, out y) == 0 && x >= 48) return x / 96f;
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return 1f;
         }
         public static float Of(Screen s) { return s == null ? 1f : Of(s.Bounds); }
@@ -34,7 +34,7 @@ namespace MacDock
                 uint x, y;
                 if (m != IntPtr.Zero && GetDpiForMonitor(m, 0, out x, out y) == 0 && x >= 48) return x / 96f;
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return 1f;
         }
         public static int S(int v, float scale) { return (int)Math.Round(v * scale); }

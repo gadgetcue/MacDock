@@ -82,7 +82,7 @@ namespace MacDock
                 if (!IsHandleCreated || IsDisposed) return;
                 BeginInvoke((Action)delegate { ActionToast(text, sub, glyph, color, 3.5); });
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
     }
 

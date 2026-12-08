@@ -44,7 +44,7 @@ namespace MacDock
             ClientSize = new Size(P(720), P(180));
             BackColor = Color.FromArgb(30, 30, 34); ForeColor = Color.White;
             Font = Typography.Text(9f);
-            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             Style(save, "Save Trimmed Copy", P(720 - 170), P(158));
             Style(cancel, "Cancel", P(720 - 262), P(82));
             save.Enabled = false;
@@ -62,7 +62,7 @@ namespace MacDock
             Controls.Add(b);
         }
 
-        void Ui(Action a) { try { if (IsHandleCreated && !IsDisposed) BeginInvoke(a); } catch { } }
+        void Ui(Action a) { try { if (IsHandleCreated && !IsDisposed) BeginInvoke(a); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }
 
         new void Load()
         {

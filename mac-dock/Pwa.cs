@@ -129,7 +129,6 @@ namespace MacDock
 
         [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc proc, IntPtr lParam);
         delegate bool EnumProc(IntPtr hwnd, IntPtr lParam);
-        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
         [DllImport("user32.dll")] static extern int GetClassName(IntPtr hwnd, StringBuilder text, int count);
         static int GetWindowTextLength(IntPtr hwnd) { return NativeMethods.GetWindowTextLength(hwnd); } // no message: safe with frozen apps
 
@@ -141,7 +140,7 @@ namespace MacDock
             var cls = new StringBuilder(64);
             EnumWindows((h, l) =>
             {
-                if (!IsWindowVisible(h) || GetWindowTextLength(h) == 0) return true;
+                if (!Native.IsWindowVisible(h) || GetWindowTextLength(h) == 0) return true;
                 cls.Clear();
                 GetClassName(h, cls, cls.Capacity);
                 if (!anyWindow && cls.ToString() != "Chrome_WidgetWin_1") return true; // Brave, Edge and Chrome windows
@@ -171,7 +170,7 @@ namespace MacDock
         public static void Start(string target)
         {
             // ShellExecute can block the calling thread for a second or more (folder handlers, shell extensions), so it never runs on the UI thread.
-            var th = new System.Threading.Thread(() => { try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); } catch { } }) { IsBackground = true };
+            var th = new System.Threading.Thread(() => { try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }) { IsBackground = true };
             th.SetApartmentState(System.Threading.ApartmentState.STA);
             th.Start();
         }
@@ -375,7 +374,7 @@ namespace MacDock
                     }
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return null;
         }
 

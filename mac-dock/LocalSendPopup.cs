@@ -17,9 +17,6 @@ namespace MacDock
     sealed class LocalSendPopup : Form
     {
         static LocalSendPopup current;
-        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
-        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
-        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int v, int size);
 
         string[] files;
         readonly Form dim;
@@ -68,7 +65,7 @@ namespace MacDock
             KeyDown += (a, e) => { if (e.KeyCode == Keys.Escape) Close(); };
             poll.Tick += (a, e) => RefreshPeers();
             anim.Tick += (a, e) => { dots = (dots + 1) % 4; if (scanning || sending) Invalidate(); };
-            FormClosed += (a, e) => { poll.Stop(); anim.Stop(); try { dim.Close(); } catch { } if (current == this) current = null; };
+            FormClosed += (a, e) => { poll.Stop(); anim.Stop(); try { dim.Close(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } if (current == this) current = null; };
         }
 
         int V(int px) { return (int)Math.Round(px * s); }
@@ -90,7 +87,7 @@ namespace MacDock
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            try { int round = 2; DwmSetWindowAttribute(Handle, 33, ref round, 4); } catch { } // DWMWCP_ROUND: smooth corners + shadow on Windows 11
+            try { int round = 2; Native.DwmSetWindowAttribute(Handle, 33, ref round, 4); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } // DWMWCP_ROUND: smooth corners + shadow on Windows 11
         }
 
         protected override void OnDpiChanged(DpiChangedEventArgs e) { base.OnDpiChanged(e); s = e.DeviceDpiNew / 96f; ApplyLayout(); Invalidate(); }
@@ -105,8 +102,8 @@ namespace MacDock
         void Raise()
         {
             Activate();
-            try { SetWindowPos(dim.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x13); SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x13); } catch { } // dim just under the card, both above other topmost windows
-            try { SetForegroundWindow(Handle); } catch { }
+            try { Native.SetWindowPos(dim.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x13); Native.SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x13); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } // dim just under the card, both above other topmost windows
+            try { Native.SetForegroundWindow(Handle); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         // Quick multicast now, a full subnet scan right after, then a light re-announce every ~6 s while the popup is open.
@@ -115,8 +112,8 @@ namespace MacDock
             scanning = true;
             Task.Run(() =>
             {
-                try { LocalSendNode n = LocalSend.Node; if (n != null) { n.Discover(false); System.Threading.Thread.Sleep(1200); n.Discover(true); } } catch { }
-                try { if (!IsDisposed) BeginInvoke(new Action(() => { scanning = false; Invalidate(); })); } catch { }
+                try { LocalSendNode n = LocalSend.Node; if (n != null) { n.Discover(false); System.Threading.Thread.Sleep(1200); n.Discover(true); } } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+                try { if (!IsDisposed) BeginInvoke(new Action(() => { scanning = false; Invalidate(); })); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             });
         }
 
@@ -129,7 +126,7 @@ namespace MacDock
         void RefreshPeers()
         {
             if (IsDisposed || sending) return;
-            if (++ticks % 8 == 0 && !scanning) { scanning = true; Task.Run(() => { try { LocalSendNode nn = LocalSend.Node; if (nn != null) nn.Discover(false); } catch { } try { if (!IsDisposed) BeginInvoke(new Action(() => { scanning = false; Invalidate(); })); } catch { } }); }
+            if (++ticks % 8 == 0 && !scanning) { scanning = true; Task.Run(() => { try { LocalSendNode nn = LocalSend.Node; if (nn != null) nn.Discover(false); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } try { if (!IsDisposed) BeginInvoke(new Action(() => { scanning = false; Invalidate(); })); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }); }
             LocalSendNode n = LocalSend.Node;
             if (n == null) { message = LocalSend.Status; Invalidate(); return; }
             List<LsPeer> now = n.Peers();
@@ -278,7 +275,7 @@ namespace MacDock
             Task.Run(() =>
             {
                 string result;
-                try { result = LocalSend.Node.SendFiles(peer, f, st => { LocalSend.Status = st; message = st; try { if (!IsDisposed) BeginInvoke(new Action(Invalidate)); } catch { } }); }
+                try { result = LocalSend.Node.SendFiles(peer, f, st => { LocalSend.Status = st; message = st; try { if (!IsDisposed) BeginInvoke(new Action(Invalidate)); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }); }
                 catch (Exception ex) { result = "Failed: " + ex.Message; }
                 LocalSend.Status = result;
                 try
@@ -291,7 +288,7 @@ namespace MacDock
                         t.Start();
                     }));
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             });
         }
     }

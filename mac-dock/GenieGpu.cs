@@ -46,8 +46,6 @@ namespace MacDock
 
         [DllImport("CoreMessaging.dll")] static extern int CreateDispatcherQueueController(DispatcherQueueOptions options, out IntPtr controller);
         [DllImport("d3d11.dll")] static extern int D3D11CreateDevice(IntPtr adapter, int driverType, IntPtr software, int flags, IntPtr levels, int count, int sdk, out IntPtr device, out int level, out IntPtr context);
-        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int value, int size);
-        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
 
         // Every strip costs the compositor work each frame: on a 1920x1080 120 Hz screen 340 strips gave about 75 frames a
         // second and 163 about 115, while up to 130 held 120. Trapezoid strips keep the sides smooth with 100.
@@ -94,7 +92,7 @@ namespace MacDock
             catch (Exception ex)
             {
                 Program.Log("GENIE on the graphics card is not available: " + ex.Message);
-                try { g.Dispose(); } catch { }
+                try { g.Dispose(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 return null;
             }
         }
@@ -122,8 +120,8 @@ namespace MacDock
             // popup; tool window, no-activate, no redirection bitmap, click-through, topmost
             window.CreateHandle(new CreateParams { Style = unchecked((int)0x80000000), ExStyle = 0x80 | 0x08000000 | 0x00200000 | 0x80000 | 0x20 | 0x8, X = screen.Left, Y = screen.Top, Width = screen.Width, Height = screen.Height });
             int yes = 1;
-            DwmSetWindowAttribute(window.Handle, 3, ref yes, 4);  // no show / hide animation
-            DwmSetWindowAttribute(window.Handle, 33, ref yes, 4); // square corners
+            Native.DwmSetWindowAttribute(window.Handle, 3, ref yes, 4);  // no show / hide animation
+            Native.DwmSetWindowAttribute(window.Handle, 33, ref yes, 4); // square corners
             Cloak(true);
             hr = ((ICompositorDesktopInterop)(object)compositor).CreateDesktopWindowTarget(window.Handle, false, out raw);
             if (hr < 0) throw new COMException("CreateDesktopWindowTarget", hr);
@@ -132,7 +130,7 @@ namespace MacDock
             root = compositor.CreateContainerVisual();
             root.IsVisible = false;
             target.Root = root;
-            SetWindowPos(window.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0010 | 0x0002 | 0x0001 | 0x0040);
+            Native.SetWindowPos(window.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0010 | 0x0002 | 0x0001 | 0x0040);
 
             // Made now, so the first effect starts as quickly as the later ones: the strips, and the first use of the card.
             Grow(Math.Min(MaxStrips, screen.Height / StripRows));
@@ -168,10 +166,10 @@ namespace MacDock
             }
         }
 
-        void Cloak(bool on) { int v = on ? 1 : 0; DwmSetWindowAttribute(window.Handle, 13, ref v, 4); }
+        void Cloak(bool on) { int v = on ? 1 : 0; Native.DwmSetWindowAttribute(window.Handle, 13, ref v, 4); }
 
         static double Clamp(double x) { return Math.Max(0, Math.Min(1, x)); }
-        static double Ease(double x) { x = Clamp(x); return x * x * (3 - 2 * x); }
+        static double Ease(double x) { return Tokens.Smoothstep(x); }
 
         // Uploads the copy, builds the strips in their first positions and starts the flight (stacked just below 'under').
         // pixels is premultiplied BGRA of rest's size; rest and icon are in screen coordinates.
@@ -181,7 +179,7 @@ namespace MacDock
             if (bounds != screen)
             {
                 screen = bounds;
-                SetWindowPos(window.Handle, IntPtr.Zero, screen.Left, screen.Top, screen.Width, screen.Height, 0x0010 | 0x0004);
+                Native.SetWindowPos(window.Handle, IntPtr.Zero, screen.Left, screen.Top, screen.Width, screen.Height, 0x0010 | 0x0004);
             }
             flight++;
             Keep(pixels, rest.Width, rest.Height, copy);
@@ -294,7 +292,7 @@ namespace MacDock
             }
 
             root.IsVisible = true;
-            SetWindowPos(window.Handle, under, 0, 0, 0, 0, 0x0010 | 0x0002 | 0x0001);
+            Native.SetWindowPos(window.Handle, under, 0, 0, 0, 0, 0x0010 | 0x0002 | 0x0001);
             Cloak(false);
             int mine = flight;
             compositor.RequestCommitAsync().Completed = (a, status) => committed = mine;
@@ -393,7 +391,7 @@ namespace MacDock
             if (bounds != screen)
             {
                 screen = bounds;
-                SetWindowPos(window.Handle, IntPtr.Zero, screen.Left, screen.Top, screen.Width, screen.Height, 0x0010 | 0x0004);
+                Native.SetWindowPos(window.Handle, IntPtr.Zero, screen.Left, screen.Top, screen.Width, screen.Height, 0x0010 | 0x0004);
             }
             flight++;
             Keep(pixels, at.Width, at.Height, copy);
@@ -410,7 +408,7 @@ namespace MacDock
             s.Visual.CenterPoint = Vector3.Zero;
             s.Visual.Opacity = 1;
             root.IsVisible = true;
-            SetWindowPos(window.Handle, under, 0, 0, 0, 0, 0x0010 | 0x0002 | 0x0001);
+            Native.SetWindowPos(window.Handle, under, 0, 0, 0, 0, 0x0010 | 0x0002 | 0x0001);
             Cloak(false);
             int mine = flight;
             compositor.RequestCommitAsync().Completed = (a, status) => committed = mine;
@@ -503,9 +501,9 @@ namespace MacDock
 
         public void Dispose()
         {
-            try { if (target != null) ((IDisposable)target).Dispose(); } catch { }
-            try { if (picture != null) ((IDisposable)picture).Dispose(); } catch { }
-            try { if (compositor != null) ((IDisposable)compositor).Dispose(); } catch { }
+            try { if (target != null) ((IDisposable)target).Dispose(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+            try { if (picture != null) ((IDisposable)picture).Dispose(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+            try { if (compositor != null) ((IDisposable)compositor).Dispose(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             compositor = null;
             if (context != IntPtr.Zero) { Marshal.Release(context); context = IntPtr.Zero; }
             if (device != IntPtr.Zero) { Marshal.Release(device); device = IntPtr.Zero; }

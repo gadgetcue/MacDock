@@ -238,7 +238,7 @@ namespace MacDock
                         found.Add(new DisplayInfo { Id = "internal", Name = "Built-in Display", Internal = true, Supported = true, Percent = Convert.ToInt32(o["CurrentBrightness"]) });
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
 
             if (Enabled)
             {
@@ -342,7 +342,7 @@ namespace MacDock
                     }
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return null;
         }
 

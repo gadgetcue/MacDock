@@ -25,7 +25,6 @@ namespace MacDock
         static uint progress; // 0..256 towards the new picture
         static int frames;
 
-        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
 
         static bool Main { get { return Thread.CurrentThread.ManagedThreadId == 1; } }
 
@@ -76,7 +75,7 @@ namespace MacDock
             foreach (KeyValuePair<IntPtr, Win> pair in windows.ToArray())
             {
                 Win w = pair.Value;
-                if (w.Now == null || !IsWindowVisible(pair.Key)) { Drop(w); windows.Remove(pair.Key); continue; }
+                if (w.Now == null || !Native.IsWindowVisible(pair.Key)) { Drop(w); windows.Remove(pair.Key); continue; }
                 // Switched again mid-fade: start from what is on screen now.
                 var old = new Surface(w.Now.Width, w.Now.Height);
                 old.Copy(w.Old != null && w.Mix.Width == w.Now.Width && w.Mix.Height == w.Now.Height ? w.Mix : w.Now, System.Drawing.Point.Empty, new System.Drawing.Rectangle(0, 0, old.Width, old.Height));
@@ -103,7 +102,7 @@ namespace MacDock
             foreach (KeyValuePair<IntPtr, Win> pair in windows.ToArray())
             {
                 Win w = pair.Value;
-                if (w.Old == null || w.Now == null || !IsWindowVisible(pair.Key)) continue;
+                if (w.Old == null || w.Now == null || !Native.IsWindowVisible(pair.Key)) continue;
                 Surface send = Blend(w);
                 send.Repaint(pair.Key, w.Opacity);
             }

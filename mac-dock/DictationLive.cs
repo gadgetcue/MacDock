@@ -25,7 +25,6 @@ namespace MacDock
             return n >= words.Length ? "" : string.Join(" ", words, n, words.Length - n);
         }
 
-        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
 
         // Whisper's text for the speech that ended at "ended": it replaces what Windows heard up to then.
         void Confirm(string text, int ended)
@@ -62,7 +61,7 @@ namespace MacDock
             string commit, want;
             lock (gate)
             {
-                if (tail.Length > 0 && (GetForegroundWindow() != tailWindow || (Moved() && !Bounds.Contains(System.Windows.Forms.Cursor.Position)))) // a click on the bubble only stops
+                if (tail.Length > 0 && (Native.GetForegroundWindow() != tailWindow || (Moved() && !Bounds.Contains(System.Windows.Forms.Cursor.Position)))) // a click on the bubble only stops
                 {
                     // Taking characters back now could delete the wrong text.
                     skip = shownWords; // the same phrase comes again in full: only its new words are typed
@@ -79,7 +78,7 @@ namespace MacDock
             while (same < tail.Length && same < target.Length && tail[same] == target[same]) same++;
             Type(target.Substring(same), tail.Length - same);
             tail = target.Length >= commit.Length ? target.Substring(commit.Length) : "";
-            tailWindow = GetForegroundWindow();
+            tailWindow = Native.GetForegroundWindow();
         }
 
         // A click or a key that moves the insertion point since the last frame.

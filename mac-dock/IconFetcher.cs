@@ -47,7 +47,7 @@ namespace MacDock
                     if (eq > 0) return line.Substring(eq + 1).Trim();
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return null;
         }
 
@@ -66,7 +66,7 @@ namespace MacDock
                     "3. Run this command again.\n\n" +
                     "dock.txt will open now.",
                     "macOS icons", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                try { Process.Start("notepad.exe", ConfigFile); } catch { }
+                try { Process.Start("notepad.exe", ConfigFile); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 return;
             }
 
@@ -113,7 +113,7 @@ namespace MacDock
                 }
 
                 // Remember the misses so they aren't looked up (and counted against the limit) again.
-                try { File.AppendAllLines(CheckedFile, missing); } catch { }
+                try { File.AppendAllLines(CheckedFile, missing); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
 
                 Action finish = () =>
                 {
@@ -179,11 +179,8 @@ namespace MacDock
             if (!url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return false;
 
             byte[] png;
-            using (var client = new WebClient())
-            {
-                client.Headers["User-Agent"] = "MacDock";
-                png = client.DownloadData(url);
-            }
+            try { png = Http.GetBytes(url, HttpWhy.UserAsked, Http.DefaultTimeoutMs, MaxIconBytes + 1); }
+            catch (IOException) { return false; } // too large: skip this app, keep going
 
             // Only keep real PNG images of a sensible size.
             bool isPng = png.Length > 8 && png.Length <= MaxIconBytes
@@ -195,7 +192,7 @@ namespace MacDock
             Func<string, string> text = k => best.ContainsKey(k) && best[k] != null ? Convert.ToString(best[k]).Trim() : "";
             string credit = new[] { text("credit"), text("designedBy"), text("usersName") }.FirstOrDefault(s => s.Length > 0) ?? "unknown";
             string creditUrl = new[] { text("creditUrl"), text("designedByUrl") }.FirstOrDefault(s => s.Length > 0) ?? "";
-            try { File.AppendAllText(CreditsFile, name + " | icon by " + credit + " | " + creditUrl + " | macosicons.com" + Environment.NewLine); } catch { }
+            try { File.AppendAllText(CreditsFile, name + " | icon by " + credit + " | " + creditUrl + " | macosicons.com" + Environment.NewLine); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return true;
         }
 

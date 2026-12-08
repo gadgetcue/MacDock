@@ -43,13 +43,13 @@ namespace MacDock
                     if (Enabled)
                     {
                         // Each watcher is isolated: one failing never stops the others.
-                        try { if (DownloadWatch.Poll(HubCfg.Downloads)) Interlocked.Increment(ref hubVersion); } catch { }
-                        try { if (tick % 2 == 0 && MeetingWatch.Poll(HubCfg.Meeting)) Interlocked.Increment(ref hubVersion); } catch { }
-                        try { AppStyles.Poll(HubCfg.Styles); } catch { }
-                        try { if (HubCfg.Battery) BatteryWatch.Poll(); } catch { }
-                        try { if (tick % 5 == 0 && HubCfg.Launcher) LaunchData.Poll(); } catch { }
-                        try { FocusTimer.Poll(); } catch { }
-                        try { DevicePopPoll(); } catch { }
+                        try { if (DownloadWatch.Poll(HubCfg.Downloads)) Interlocked.Increment(ref hubVersion); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+                        try { if (tick % 2 == 0 && MeetingWatch.Poll(HubCfg.Meeting)) Interlocked.Increment(ref hubVersion); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+                        try { AppStyles.Poll(HubCfg.Styles); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+                        try { if (HubCfg.Battery) BatteryWatch.Poll(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+                        try { if (tick % 5 == 0 && HubCfg.Launcher) LaunchData.Poll(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+                        try { FocusTimer.Poll(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+                        try { DevicePopPoll(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                     }
                     tick++;
                     Thread.Sleep(1000);

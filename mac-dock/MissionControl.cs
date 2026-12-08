@@ -150,7 +150,7 @@ namespace MacDock
 
             long tt = System.Diagnostics.Stopwatch.GetTimestamp();
             MissionControl sp = spare; spare = null;
-            if (sp != null && (sp.IsDisposed || Environment.TickCount - sp.spareBorn > 300000 || sp.Bounds != DockForm.DockScreen.Bounds || sp.styleAtBirth != StyleName)) { try { sp.Close(); } catch { } sp = null; }
+            if (sp != null && (sp.IsDisposed || Environment.TickCount - sp.spareBorn > 300000 || sp.Bounds != DockForm.DockScreen.Bounds || sp.styleAtBirth != StyleName)) { try { sp.Close(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } sp = null; }
             if (sp != null) { current = sp; sp.WakeFromSpare(tt); }
             else current = new MissionControl(Page.Apps);
             PopAnim.Touch(); current.tTrig = tt; current.perf = PanelPerf.Begin("search open"); current.Show(); long q1 = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -179,12 +179,11 @@ namespace MacDock
                 if (closing || disposedFlag) return;
                 IntPtr fg = Win32.GetForegroundWindow();
                 if (fg == IntPtr.Zero || fg == Handle) return;
-                uint pid; GetWindowThreadProcessId(fg, out pid);
+                uint pid; Native.GetWindowThreadProcessId(fg, out pid);
                 if (pid == (uint)System.Diagnostics.Process.GetCurrentProcess().Id) return;
                 suppressRestore = true; BeginClose();
             }));
         }
-        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
 
         protected override void OnActivated(EventArgs e)
         {
@@ -273,7 +272,7 @@ namespace MacDock
             try { spare = new MissionControl(Page.Apps, true); } catch { spare = null; return; } Program.Slow("MC prewarm ctor", swP);
             // Let the icons arrive, redraw the hidden frame once with them, then hand its memory back to Windows.
             var rt = new System.Windows.Forms.Timer { Interval = 2500 };
-            rt.Tick += (s, e) => { rt.Stop(); rt.Dispose(); MissionControl sp = spare; if (sp == null || sp.IsDisposed || sp.disposedFlag || current != null) return; var swR = System.Diagnostics.Stopwatch.StartNew(); try { sp.lastStaticKey = int.MinValue; sp.Render(); } catch { } Program.Slow("MC prewarm render", swR); MemTrim.Soon(500); };
+            rt.Tick += (s, e) => { rt.Stop(); rt.Dispose(); MissionControl sp = spare; if (sp == null || sp.IsDisposed || sp.disposedFlag || current != null) return; var swR = System.Diagnostics.Stopwatch.StartNew(); try { sp.lastStaticKey = int.MinValue; sp.Render(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } Program.Slow("MC prewarm render", swR); MemTrim.Soon(500); };
             rt.Start();
         }
         public static void PrewarmSoon(int ms)
@@ -287,7 +286,7 @@ namespace MacDock
         void WakeFromSpare(long tt)
         {
             previousForeground = Win32.GetForegroundWindow();
-            if (!LiveBlur.On) try { Bitmap shot = new Bitmap(Width, Height, PixelFormat.Format32bppPArgb); using (Graphics sg = Graphics.FromImage(shot)) sg.CopyFromScreen(Bounds.Location, Point.Empty, Bounds.Size); pendingShot = shot; } catch { }
+            if (!LiveBlur.On) try { Bitmap shot = new Bitmap(Width, Height, PixelFormat.Format32bppPArgb); using (Graphics sg = Graphics.FromImage(shot)) sg.CopyFromScreen(Bounds.Location, Point.Empty, Bounds.Size); pendingShot = shot; } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             tShot = tTiles = tLay = tBuilt = System.Diagnostics.Stopwatch.GetTimestamp();
             hold = false; closing = false; suppressRestore = false; prog = 0; fadeGoal = 1; tTrig = tt; caretOn = true; // a stray BeginClose on the hidden spare must not leave the opened page stuck "closing" (no partial redraw, Toggle ignored)
             clock.Reset(); caretTimer.Start(); timer.Start();
@@ -393,7 +392,7 @@ namespace MacDock
                     AppDirectory.Build();
                     for (int w = 0; w < 200 && !IsHandleCreated && !disposedFlag; w++) Thread.Sleep(50); // the page may still be constructing; BeginInvoke needs a handle
                     try { BeginInvoke(new Action(() => { allTiles.Clear(); BuildTiles(); LayoutAll(); dirty = true; })); }
-                    catch { }
+                    catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 });
                 return;
             }
@@ -403,7 +402,7 @@ namespace MacDock
             {
                 if (!AppDirectory.Refresh()) return;
                 try { BeginInvoke(new Action(() => { if (disposedFlag) return; allTiles.Clear(); BuildTiles(); LayoutAll(); dirty = true; Kick(); })); }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             });
 
             foreach (KeyValuePair<string, string> app in apps.OrderBy(a => a.Key, StringComparer.CurrentCultureIgnoreCase))
@@ -458,7 +457,7 @@ namespace MacDock
             foreach (MissionControl mc in new[] { current, spare })
             {
                 if (mc == null || mc.IsDisposed || mc.disposedFlag) continue;
-                try { mc.allTiles.Clear(); mc.BuildTiles(); mc.LayoutAll(); mc.dirty = true; mc.lastStaticKey = int.MinValue; } catch { }
+                try { mc.allTiles.Clear(); mc.BuildTiles(); mc.LayoutAll(); mc.dirty = true; mc.lastStaticKey = int.MinValue; } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
             Preload();
         }
@@ -540,7 +539,7 @@ namespace MacDock
         public static void FoldersChanged()
         {
             MissionControl sp = spare;
-            if (sp != null) { spare = null; try { sp.Close(); } catch { } PrewarmSoon(600); }
+            if (sp != null) { spare = null; try { sp.Close(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } PrewarmSoon(600); }
             MissionControl mc = current;
             if (mc == null || mc.IsDisposed || mc.disposedFlag) return;
             mc.selected = -1; mc.hover = -1;
@@ -916,7 +915,7 @@ namespace MacDock
                 System.IO.File.AppendAllText(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "launchpad_anim.txt"),
                     string.Format("{0:s} {1} frames {2} dt ms min {3:0.0} avg {4:0.0} p99 {5:0.0} max {6:0.0}\r\n", DateTime.Now, closing ? "close" : "open", n, min, sum / n, p99, max));
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         int perfN; double perfSum, perfDt; long pBg, pBlit, pPresent, pMask, pTiles, pFoot;
@@ -1099,7 +1098,7 @@ namespace MacDock
                 }
                 PresentFrame(caretRect);
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         PanelPerf perf;
@@ -1116,7 +1115,7 @@ namespace MacDock
             if (!firstLogged && tTrig != 0 && !closing && prog > 0)
             {
                 firstLogged = true; double F = System.Diagnostics.Stopwatch.Frequency / 1000.0; long n = System.Diagnostics.Stopwatch.GetTimestamp();
-                if (PerfLog) try { System.IO.File.AppendAllText(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "launchpad_anim.txt"), string.Format("{0:s} trigger->first frame {1:0.0} ms (ctor shot+blur {2:0.0}, tiles+layout {3:0.0}, rest {4:0.0}) [tiles {5:0.0}, layout {6:0.0}, blurwait {7:0.0}, show->render {8:0.0}, render {9:0.0}{10} renders {11} firstPres->now {12:0.0} prog {13:0.00}{14}]\r\n", DateTime.Now, (n - tTrig) / F, (tShot - tTrig) / F, (tBuilt - tShot) / F, (n - tBuilt) / F, (tTiles - tShot) / F, (tLay - tTiles) / F, (tBuilt - tLay) / F, (tRend - tBuilt) / F, (n - tRend) / F, rdbg, nRender, (n - tFirstPres) / F, prog, stepLog)); } catch { }
+                if (PerfLog) try { System.IO.File.AppendAllText(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "launchpad_anim.txt"), string.Format("{0:s} trigger->first frame {1:0.0} ms (ctor shot+blur {2:0.0}, tiles+layout {3:0.0}, rest {4:0.0}) [tiles {5:0.0}, layout {6:0.0}, blurwait {7:0.0}, show->render {8:0.0}, render {9:0.0}{10} renders {11} firstPres->now {12:0.0} prog {13:0.00}{14}]\r\n", DateTime.Now, (n - tTrig) / F, (tShot - tTrig) / F, (tBuilt - tShot) / F, (n - tBuilt) / F, (tTiles - tShot) / F, (tLay - tTiles) / F, (tBuilt - tLay) / F, (tRend - tBuilt) / F, (n - tRend) / F, rdbg, nRender, (n - tFirstPres) / F, prog, stepLog)); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
             // Search fades as a whole: the finished frame is already on the window, so a frame only changes its opacity.
             // (Rescaling and re-sending the panel took 5-20 ms a frame and dropped several per opening.)
@@ -2377,7 +2376,7 @@ namespace MacDock
                             Kick();
                         }));
                     }
-                    catch { }
+                    catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 });
             ApplyFilter();
             scroll = new Spring(0);
@@ -2472,7 +2471,7 @@ namespace MacDock
             BeginClose();
             if (t.IsFile)
             {
-                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(t.Target) { UseShellExecute = true }); } catch { }
+                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(t.Target) { UseShellExecute = true }); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 return;
             }
             Pwa.Launch(t.Target); // a web app that is already open is brought forward instead of opening again
@@ -2495,7 +2494,7 @@ namespace MacDock
             // The same frosted popup as the dock's menu; it closes on Esc or a click outside it.
             MenuPopup menu = null;
             int dockTop = int.MaxValue;
-            try { var df = DockForm.Instance; if (df != null && df.Visible && df.Bounds.Top > Screen.FromPoint(PointToScreen(at)).Bounds.Top) dockTop = df.Bounds.Top - 6; } catch { }
+            try { var df = DockForm.Instance; if (df != null && df.Visible && df.Bounds.Top > Screen.FromPoint(PointToScreen(at)).Bounds.Top) dockTop = df.Bounds.Top - 6; } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             menu = new MenuPopup(list, PointToScreen(at), 0, () =>
             {
                 if (tileMenu == menu) tileMenu = null;
@@ -2508,7 +2507,7 @@ namespace MacDock
                         if (!closing && !IsDisposed && tileMenu == null) { WinUtil.Focus(Handle); Activate(); }
                     }));
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }, 20, dockTop);
             tileMenu = menu;
             menu.Show();
@@ -2535,7 +2534,7 @@ namespace MacDock
             {
                 if (tileMenu == menu) tileMenu = null;
                 try { BeginInvoke(new Action(() => { if (!closing && !IsDisposed && tileMenu == null) { WinUtil.Focus(Handle); Activate(); } })); }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             });
             tileMenu = menu;
             menu.Show();
@@ -2809,7 +2808,7 @@ namespace MacDock
                             DateTime old;
                             if (!map.TryGetValue(n, out old) || t < old) map[n] = t;
                         }
-                        catch { }
+                        catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                     }
                 }
                 catch (Exception ex) { Program.Log(ex); }
@@ -2849,7 +2848,7 @@ namespace MacDock
                 }
                 else if (id.Length > 3 && id[1] == ':' && System.IO.File.Exists(id)) return System.IO.File.GetCreationTime(id);
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return DateTime.MinValue;
         }
     }

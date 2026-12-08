@@ -26,10 +26,8 @@ namespace MacDock
         [DllImport("dwmapi.dll")] static extern int DwmUpdateThumbnailProperties(IntPtr thumb, ref THUMBPROPS p);
         [DllImport("gdi32.dll")] static extern IntPtr CreateRoundRectRgn(int l, int t, int r, int b, int w, int h);
         [DllImport("gdi32.dll")] static extern int CombineRgn(IntPtr dst, IntPtr a, IntPtr b, int mode);
-        [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr o);
         [DllImport("user32.dll")] static extern int SetWindowRgn(IntPtr h, IntPtr rgn, bool redraw);
 
-        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int v, int size);
         [DllImport("dwmapi.dll", EntryPoint = "#113")] static extern int DwmpActivateLivePreview(bool enable, IntPtr peekWnd, IntPtr topmostWnd, int type, IntPtr reserved);
 
         const int XSize = 24;
@@ -73,8 +71,6 @@ namespace MacDock
         [DllImport("user32.dll")] static extern uint GetRawInputData(IntPtr input, uint cmd, byte[] data, ref uint size, uint headerSize);
         static WindowPreview watcher; // raw input registration is per process: the last pinned preview owns it
 
-        [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hWnd, int id, uint mods, uint vk);
-        [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hWnd, int id);
         const int EscKey = 0x4553; // Esc closes the card: a shortcut held only while the card is open
 
         // Mouse presses anywhere, as raw input: no hook in the input path, and a tap shorter than a timer tick still counts.
@@ -161,7 +157,7 @@ namespace MacDock
             return new Rectangle(t.Cell.Right - XSize - 6, t.Cell.Top + (TitleH - XSize) / 2 + 2, XSize, XSize);
         }
 
-        static void NoPeek(IntPtr h) { try { int v = 1; DwmSetWindowAttribute(h, 12, ref v, 4); } catch { } } // DWMWA_EXCLUDED_FROM_PEEK
+        static void NoPeek(IntPtr h) { try { int v = 1; Native.DwmSetWindowAttribute(h, 12, ref v, 4); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } } // DWMWA_EXCLUDED_FROM_PEEK
 
         delegate bool PeekEnumProc(IntPtr h, IntPtr l);
         [DllImport("user32.dll", EntryPoint = "EnumWindows")] static extern bool PeekEnumWindows(PeekEnumProc proc, IntPtr l);
@@ -184,7 +180,7 @@ namespace MacDock
                 if (w == IntPtr.Zero) DwmpActivateLivePreview(false, IntPtr.Zero, Handle, 1, IntPtr.Zero);
                 else DwmpActivateLivePreview(true, w, Handle, 1, IntPtr.Zero);
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             peeked = w;
         }
 
@@ -193,7 +189,7 @@ namespace MacDock
         {
             Tile t = tiles[i];
             SetPeek(IntPtr.Zero); peekSince = DateTime.MaxValue;
-            try { Win32.PostMessage(t.Window, WinUtil.WM_CLOSE, IntPtr.Zero, IntPtr.Zero); } catch { }
+            try { Win32.PostMessage(t.Window, WinUtil.WM_CLOSE, IntPtr.Zero, IntPtr.Zero); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             RemoveDead(i);
         }
 
@@ -214,7 +210,7 @@ namespace MacDock
                 Point c = new Point(cp.X - Bounds.Left, cp.Y - Bounds.Top);
                 for (int k = 0; k < tiles.Count; k++) if (tiles[k].Cell.Contains(c)) { hover = k; break; }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             if (backdrop != null)
             {
                 try
@@ -224,7 +220,7 @@ namespace MacDock
                         new Rectangle(Left - full.Left, Top - full.Top, Width, Height), GraphicsUnit.Pixel);
                     backdrop.Dispose(); backdrop = nb;
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
             full = Bounds;
             if (surface != null) { surface.Dispose(); surface = null; }
@@ -285,7 +281,7 @@ namespace MacDock
             timer.Start();
             if (slideAt != DateTime.MinValue) { slider = new VsyncDriver(this, Slide); slider.Wake(); }
             if (from != null) from.Close(); // only now, so there is never a frame without a card
-            RegisterHotKey(Handle, EscKey, 0x4000, 0x1B); // after the old card let go of it (MOD_NOREPEAT)
+            Native.RegisterHotKey(Handle, EscKey, 0x4000, 0x1B); // after the old card let go of it (MOD_NOREPEAT)
         }
 
         // Only the position changes: the drawn card is moved (its blur follows each present), never redrawn.
@@ -310,7 +306,7 @@ namespace MacDock
                 if (t.Thumb != IntPtr.Zero && t.Box.Width > 0) // already registered: only the region changes
                 {
                     IntPtr r0 = CreateRoundRectRgn(t.Box.Left, t.Box.Top, t.Box.Right + 1, t.Box.Bottom + 1, 10, 10);
-                    CombineRgn(region, region, r0, 2); DeleteObject(r0);
+                    CombineRgn(region, region, r0, 2); Native.DeleteObject(r0);
                     continue;
                 }
                 if (DwmRegisterThumbnail(host.Handle, t.Window, out th) != 0) { t.Minimized = true; continue; }
@@ -326,7 +322,7 @@ namespace MacDock
                 DwmUpdateThumbnailProperties(th, ref p);
                 IntPtr r = CreateRoundRectRgn(t.Box.Left, t.Box.Top, t.Box.Right + 1, t.Box.Bottom + 1, 10, 10);
                 CombineRgn(region, region, r, 2); // RGN_OR
-                DeleteObject(r);
+                Native.DeleteObject(r);
             }
             SetWindowRgn(host.Handle, region, true);
         }
@@ -493,13 +489,12 @@ namespace MacDock
             }
             xs.Present(xo.Handle, Left + x.Left - 1, Top + x.Top - 1, (byte)curAlpha);
             // Keep the X above the thumbnail host, which can be re-raised after a relayout.
-            SetWindowPos(xo.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
+            Native.SetWindowPos(xo.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
         }
-        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
 
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
-            timer.Stop(); if (slider != null) slider.Sleep(); Watch(false); SetPeek(IntPtr.Zero); UnregisterHotKey(Handle, EscKey);
+            timer.Stop(); if (slider != null) slider.Sleep(); Watch(false); SetPeek(IntPtr.Zero); Native.UnregisterHotKey(Handle, EscKey);
             foreach (Tile t in tiles) if (t.Thumb != IntPtr.Zero) { DwmUnregisterThumbnail(t.Thumb); t.Thumb = IntPtr.Zero; }
             host.Close(); if (xo != null) xo.Close();
             base.OnFormClosed(e);

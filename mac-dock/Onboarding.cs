@@ -107,8 +107,8 @@ namespace MacDock
             ClientSize = new Size(Math.Min((int)Math.Round(BaseW * s), wa.Width), 300);
             Size = new Size(Width, wh);
             if (forceScale <= 0) Location = new Point(wa.X + (wa.Width - Width) / 2, wa.Y);
-            try { Icon = DockForm.LogoIcon(); } catch { }
-            try { logo = DockForm.Logo(); } catch { }
+            try { Icon = DockForm.LogoIcon(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+            try { logo = DockForm.Logo(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             KeyPreview = true;
             KeyDown += (a, e) => { if (e.KeyCode == Keys.Escape) Close(); else if (e.KeyCode == Keys.Right || e.KeyCode == Keys.Enter) Next(); else if (e.KeyCode == Keys.Left && page > 0) { page--; Invalidate(); } };
             FormClosed += (a, e) => { if (logo != null) logo.Dispose(); open = null; };

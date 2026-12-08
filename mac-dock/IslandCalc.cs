@@ -257,7 +257,7 @@ namespace MacDock
             if (!fxRead)
             {
                 fxRead = true;
-                try { if (File.Exists(FxFile)) { fx = ReadRates(File.ReadAllText(FxFile)); fxTime = File.GetLastWriteTime(FxFile); } } catch { }
+                try { if (File.Exists(FxFile)) { fx = ReadRates(File.ReadAllText(FxFile)); fxTime = File.GetLastWriteTime(FxFile); } } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
             if (MayFetch && (fx == null || (DateTime.Now - fxTime).TotalHours > 12) && (DateTime.Now - fxTried).TotalSeconds > 60)
             {
@@ -292,13 +292,7 @@ namespace MacDock
 
         static string Download(string url)
         {
-            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-            var q = (HttpWebRequest)WebRequest.Create(url);
-            q.Timeout = 8000;
-            q.UserAgent = "MacDock";
-            using (var r = q.GetResponse())
-            using (var s = new StreamReader(r.GetResponseStream(), Encoding.UTF8))
-                return s.ReadToEnd();
+            return Http.GetString(url, HttpWhy.Background, 8000);
         }
 
         static void Raise() { Action h = Updated; if (h != null) h(); }

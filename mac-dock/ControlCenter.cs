@@ -34,7 +34,7 @@ namespace MacDock
                 foreach (ManagementObject o in s.Get())
                     return Convert.ToInt32(o["CurrentBrightness"]);
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return -1;
         }
 
@@ -46,7 +46,7 @@ namespace MacDock
                 foreach (ManagementObject o in s.Get())
                     o.InvokeMethod("WmiSetBrightness", new object[] { (uint)1, (byte)percent });
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         // Drags arrive faster than WMI answers, so only the newest value is kept and sent.
@@ -227,7 +227,7 @@ namespace MacDock
 
         static void Log(string m)
         {
-            try { System.IO.File.AppendAllText(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "nightlight.log"), DateTime.Now.ToString("HH:mm:ss ") + m + "\r\n"); } catch { }
+            try { System.IO.File.AppendAllText(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "nightlight.log"), DateTime.Now.ToString("HH:mm:ss ") + m + "\r\n"); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         // Switched through Windows' own handler: a hand-written registry blob keeps its old timestamp, so Windows
@@ -275,7 +275,7 @@ namespace MacDock
                 using (RegistryKey k = Registry.CurrentUser.CreateSubKey(KeyPath))
                     k.SetValue(Name, on ? 0 : 1, RegistryValueKind.DWord);
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
     }
 
@@ -313,7 +313,7 @@ namespace MacDock
                 UIntPtr ignored;
                 SendMessageTimeout((IntPtr)0xffff, 0x001A, UIntPtr.Zero, "ImmersiveColorSet", 0x0002, 1000, out ignored);
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]

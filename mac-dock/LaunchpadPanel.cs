@@ -281,7 +281,7 @@ namespace MacDock
             {
                 if (tileMenu == menu) tileMenu = null;
                 try { BeginInvoke(new Action(() => { if (!closing && !IsDisposed && tileMenu == null) { WinUtil.Focus(Handle); Activate(); } })); }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             });
             tileMenu = menu;
             menu.Show();

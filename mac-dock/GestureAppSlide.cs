@@ -25,8 +25,6 @@ namespace MacDock
         [DllImport("dwmapi.dll")] static extern int DwmUnregisterThumbnail(IntPtr thumb);
         [DllImport("dwmapi.dll")] static extern int DwmUpdateThumbnailProperties(IntPtr thumb, ref ThumbProps props);
         [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attr, out Rc r, int size);
-        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int value, int size);
-        [DllImport("dwmapi.dll")] static extern int DwmFlush();
         [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Rc r);
         [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int GetWindowLong(IntPtr h, int index);
         [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr h, uint key, byte alpha, uint flags);
@@ -34,7 +32,6 @@ namespace MacDock
         [StructLayout(LayoutKind.Sequential)]
         struct Placement { public int Length, Flags, ShowCmd, MinX, MinY, MaxX, MaxY; public Rc Normal; }
         [DllImport("user32.dll")] static extern bool GetWindowPlacement(IntPtr h, ref Placement p);
-        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
 
         const int Gap = 64;          // wallpaper showing between the two pages
         const double Resist = 0.14;  // how far the end of the row gives, as a fraction of the screen
@@ -209,7 +206,7 @@ namespace MacDock
             PrepareWallpaper(screen.Size);
             IntPtr h = Handle;
             int off = 1;
-            DwmSetWindowAttribute(h, 3, ref off, 4); // no Windows open or close animation on the picture
+            Native.DwmSetWindowAttribute(h, 3, ref off, 4); // no Windows open or close animation on the picture
             SetLayeredWindowAttributes(h, 0, 0, 2);
             Fill(leavingPage, windows, work);
             if (to != IntPtr.Zero)
@@ -225,9 +222,9 @@ namespace MacDock
             if (!Fullscreen.Active) GoUnderChrome();
             // There in one step, once composed. Fading it in or out let the wallpaper show through the app for a moment:
             // Windows applies a window's opacity to its thumbnails and to its background separately.
-            DwmFlush();
+            Native.DwmFlush();
             SetLayeredWindowAttributes(h, 0, 255, 2);
-            DwmFlush();
+            Native.DwmFlush();
             DropUnder();
             guard.Start();
             clock.Reset();
@@ -246,7 +243,7 @@ namespace MacDock
                 if (pid == self && NativeMethods.IsWindowVisible(w) && (GetWindowLong(w, -20) & 8) != 0 && !(Control.FromHandle(w) is AppSlide)) lowest = w;
                 return true;
             }, IntPtr.Zero);
-            if (lowest != IntPtr.Zero) SetWindowPos(Handle, lowest, 0, 0, 0, 0, 0x13); // no size, move or activation
+            if (lowest != IntPtr.Zero) Native.SetWindowPos(Handle, lowest, 0, 0, 0, 0, 0x13); // no size, move or activation
         }
 
         // Registers a page's thumbnails back to front, leaving out windows hidden behind one that fills the work area.
@@ -370,7 +367,7 @@ namespace MacDock
         void Vanish()
         {
             if (IsDisposed) return;
-            if (IsHandleCreated) { SetLayeredWindowAttributes(Handle, 0, 0, 2); DwmFlush(); }
+            if (IsHandleCreated) { SetLayeredWindowAttributes(Handle, 0, 0, 2); Native.DwmFlush(); }
             Close();
         }
 
@@ -403,7 +400,7 @@ namespace MacDock
             e.Graphics.Clear(Color.FromArgb(28, 30, 36));
             Bitmap small = WallpaperThumb.Image; // until the full-size one has been read
             WallpaperThumb.Want();
-            if (small != null) try { e.Graphics.DrawImage(small, ClientRectangle); } catch { }
+            if (small != null) try { e.Graphics.DrawImage(small, ClientRectangle); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         void Finish()

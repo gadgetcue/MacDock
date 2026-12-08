@@ -142,13 +142,7 @@ namespace MacDock
 
         delegate bool EnumProc(IntPtr h, IntPtr p);
         [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr p);
-        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
-        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
-        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
-        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
-        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
-        [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
         [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, IntPtr extra);
 
         // The app's window, preferring one whose title looks like a meeting.
@@ -161,8 +155,8 @@ namespace MacDock
             if (ids.Count > 0)
                 EnumWindows(delegate (IntPtr h, IntPtr x)
                 {
-                    uint pid; GetWindowThreadProcessId(h, out pid);
-                    if (!ids.Contains(pid) || !IsWindowVisible(h)) return true;
+                    uint pid; Native.GetWindowThreadProcessId(h, out pid);
+                    if (!ids.Contains(pid) || !Native.IsWindowVisible(h)) return true;
                     var sb = new StringBuilder(256);
                     if (GetWindowText(h, sb, 256) == 0) return true;
                     string t = sb.ToString();
@@ -177,8 +171,8 @@ namespace MacDock
         public static void Focus(Meeting m)
         {
             if (m.Window == IntPtr.Zero) return;
-            if (IsIconic(m.Window)) ShowWindow(m.Window, 9);
-            SetForegroundWindow(m.Window);
+            if (Native.IsIconic(m.Window)) Native.ShowWindow(m.Window, 9);
+            Native.SetForegroundWindow(m.Window);
         }
 
         // Brings the call window forward and presses its shortcut. Nothing is typed if the window did not come forward.
@@ -190,7 +184,7 @@ namespace MacDock
             t.Tick += delegate
             {
                 t.Dispose();
-                if (GetForegroundWindow() != m.Window) return;
+                if (Native.GetForegroundWindow() != m.Window) return;
                 foreach (Keys k in keys) keybd_event((byte)k, 0, 0, IntPtr.Zero);
                 for (int i = keys.Length - 1; i >= 0; i--) keybd_event((byte)keys[i], 0, 2, IntPtr.Zero);
             };
@@ -245,7 +239,7 @@ namespace MacDock
         public static void Set(bool muted)
         {
             try { IVol v = Open(); Guid ctx = Guid.Empty; if (v != null) v.SetMute(muted, ref ctx); }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
     }
 

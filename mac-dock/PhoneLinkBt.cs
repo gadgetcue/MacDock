@@ -69,13 +69,13 @@ namespace MacDock
 
             public bool Done { get { return Stopped.WaitOne(0); } }
             public void Add(StreamSocket s) { lock (sockets) { if (Done) { s.Dispose(); throw new OperationCanceledException(); } sockets.Add(s); } }
-            public void Drop(StreamSocket s) { lock (sockets) sockets.Remove(s); try { s.Dispose(); } catch { } }
+            public void Drop(StreamSocket s) { lock (sockets) sockets.Remove(s); try { s.Dispose(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } }
             public void Close()
             {
                 lock (sockets)
                 {
                     Stopped.Set();
-                    foreach (StreamSocket s in sockets) try { s.Dispose(); } catch { }
+                    foreach (StreamSocket s in sockets) try { s.Dispose(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                     sockets.Clear();
                 }
             }

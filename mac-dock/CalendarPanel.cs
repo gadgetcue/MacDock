@@ -75,7 +75,7 @@ namespace MacDock
                 try { CalendarFeed.Ensure(); found = CalendarFeed.Range(from, to); }
                 catch (Exception ex) { Program.Log(ex); found = new List<CalEvent>(); }
                 try { if (!IsDisposed) BeginInvoke(new Action(() => { if (id != calLoad) return; calEvents = found; calLoading = false; SetRows(DateRows()); })); }
-                catch { } // closed meanwhile
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } // closed meanwhile
             }) { IsBackground = true }.Start();
         }
 

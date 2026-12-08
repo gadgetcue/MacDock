@@ -31,7 +31,7 @@ namespace MacDock
                 int.TryParse(l[2], out Percent);
                 Active = true;
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         public static void Save()

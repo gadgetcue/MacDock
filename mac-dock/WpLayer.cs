@@ -54,9 +54,6 @@ namespace MacDock
         [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, int msg, IntPtr w, IntPtr l, int flags, int ms, out IntPtr result);
         [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int GetWindowLong(IntPtr h, int index);
         [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
-        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
-        [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
-        [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint cmd);
 
         sealed class Win : NativeWindow
         {
@@ -245,7 +242,7 @@ namespace MacDock
             Program.Log("Wallpaper layer on the desktop, " + area.Width + "x" + area.Height + (above != IntPtr.Zero ? " under the icons" : " behind the icon window"));
         }
 
-        static void Order() { SetWindowPos(window.Handle, above != IntPtr.Zero ? above : new IntPtr(1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); }
+        static void Order() { Native.SetWindowPos(window.Handle, above != IntPtr.Zero ? above : new IntPtr(1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); }
 
         // Explorer restarted, screens changed or the order was disturbed.
         static void Check()
@@ -253,7 +250,7 @@ namespace MacDock
             if (window == null) return;
             try
             {
-                if (window.Handle == IntPtr.Zero || !IsWindow(window.Handle) || !IsWindow(parent) || Screens() != layout)
+                if (window.Handle == IntPtr.Zero || !Native.IsWindow(window.Handle) || !Native.IsWindow(parent) || Screens() != layout)
                 {
                     Request r = shown;
                     Close();
@@ -261,7 +258,7 @@ namespace MacDock
                     if (r != null && Place(out h, out i)) Draw(r);
                     else if (r != null) { shown = r; watch.Start(); window = new Win(); } // desktop not back yet: try again
                 }
-                else if (above != IntPtr.Zero && GetWindow(above, 2) != window.Handle) Order();
+                else if (above != IntPtr.Zero && Native.GetWindow(above, 2) != window.Handle) Order();
             }
             catch (Exception ex) { Program.Log(ex); }
         }

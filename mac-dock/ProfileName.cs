@@ -38,8 +38,6 @@ namespace MacDock
     {
         [DllImport("user32.dll")] static extern bool CreateCaret(IntPtr h, IntPtr bitmap, int width, int height);
         [DllImport("user32.dll")] static extern bool ShowCaret(IntPtr h);
-        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
-        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int value, int size);
 
         readonly TextBox box = new TextBox();
         readonly Action<string> done; // null = cancelled
@@ -82,7 +80,7 @@ namespace MacDock
         {
             base.OnHandleCreated(e);
             int round = boxed ? 3 : 1, none = unchecked((int)0xFFFFFFFE); // plain field: no rounded-window outline or border
-            try { DwmSetWindowAttribute(Handle, 33, ref round, 4); if (!boxed) DwmSetWindowAttribute(Handle, 34, ref none, 4); } catch { }
+            try { Native.DwmSetWindowAttribute(Handle, 33, ref round, 4); if (!boxed) Native.DwmSetWindowAttribute(Handle, 34, ref none, 4); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         // macOS-style hairline caret, whatever width Windows is set to. Call once the box has focus.
@@ -94,7 +92,7 @@ namespace MacDock
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
-            SetForegroundWindow(Handle);
+            Native.SetForegroundWindow(Handle);
             Activate();
             box.Focus();
             if (boxed) box.SelectAll();
@@ -146,7 +144,7 @@ namespace MacDock
                 using (var px = new Bitmap(1, 1))
                 using (var g = Graphics.FromImage(px)) { g.CopyFromScreen(on.Right - 3, on.Top + 3, 0, 0, px.Size); back = px.GetPixel(0, 0); }
             }
-            catch { } // locked desktop: keep the theme colour
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } // locked desktop: keep the theme colour
             nameEditor = new NameEditor(on, ProfileName.Current(), big, Theme.Light, back, text =>
             {
                 nameEditor = null;

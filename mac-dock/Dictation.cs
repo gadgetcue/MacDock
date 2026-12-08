@@ -22,8 +22,6 @@ namespace MacDock
         public const string ToggleKey = "Ctrl+Alt+D";
         public static bool On { get { return SetCfg.GetBool("dictation", true); } }
 
-        [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint vk);
-        [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h, int id);
 
         sealed class Sink : NativeWindow
         {
@@ -47,7 +45,7 @@ namespace MacDock
         {
             try
             {
-                if (sink != null) { UnregisterHotKey(sink.Handle, 1); UnregisterHotKey(sink.Handle, 2); }
+                if (sink != null) { Native.UnregisterHotKey(sink.Handle, 1); Native.UnregisterHotKey(sink.Handle, 2); }
                 holdVk = 0;
                 if (!On) return;
                 Register(1, SetCfg.Get("hotkey-dictation") ?? ToggleKey);
@@ -67,7 +65,7 @@ namespace MacDock
             if ((mods & HotkeyHook.ModCtrl) != 0) m |= 2;
             if ((mods & HotkeyHook.ModAlt) != 0) m |= 1;
             if ((mods & HotkeyHook.ModShift) != 0) m |= 4;
-            if (!RegisterHotKey(sink.Handle, id, m, (uint)vk)) { Program.Log("Dictation shortcut " + text + " is taken by Windows or another app"); return 0; }
+            if (!Native.RegisterHotKey(sink.Handle, id, m, (uint)vk)) { Program.Log("Dictation shortcut " + text + " is taken by Windows or another app"); return 0; }
             return vk;
         }
 
@@ -87,7 +85,7 @@ namespace MacDock
             try
             {
                 if (!On) { SettingsForm.ShowSettings("dictation"); return; }
-                IntPtr target = restoreFocus ? TypingWindow() : GetForegroundWindow();
+                IntPtr target = restoreFocus ? TypingWindow() : Native.GetForegroundWindow();
                 if (!SetCfg.GetBool("dictation-ok", false))
                 {
                     asking = true;
@@ -95,7 +93,7 @@ namespace MacDock
                     asking = false;
                     if (!yes) return;
                     SetCfg.SetBool("dictation-ok", true);
-                    if (target != IntPtr.Zero) SetForegroundWindow(target);
+                    if (target != IntPtr.Zero) Native.SetForegroundWindow(target);
                     releaseVk = 0; // the shortcut has long been released
                 }
                 if (MicBlocked())
@@ -104,7 +102,7 @@ namespace MacDock
                         System.Diagnostics.Process.Start("ms-settings:privacy-microphone");
                     return;
                 }
-                if (restoreFocus && target != IntPtr.Zero) SetForegroundWindow(target);
+                if (restoreFocus && target != IntPtr.Zero) Native.SetForegroundWindow(target);
                 pill = new DictationPill(releaseVk);
                 pill.FormClosed += (s, e) => { pill = null; TopBar.DictationChanged(); };
                 pill.Open();
@@ -128,32 +126,26 @@ namespace MacDock
             const string key = @"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone";
             foreach (string path in new[] { key, key + @"\NonPackaged" })
                 try { using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(path)) if (k != null && (k.GetValue("Value") as string) == "Deny") return true; }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             return false;
         }
 
         // ---------- the window being typed into ----------
 
-        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
-        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
         [DllImport("user32.dll")] static extern IntPtr GetTopWindow(IntPtr h);
-        [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint cmd);
-        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
-        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
         [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int index);
         [DllImport("user32.dll")] static extern int GetWindowTextLength(IntPtr h);
-        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
 
         // The topmost ordinary window of another app (the foreground one when it qualifies).
         static IntPtr TypingWindow()
         {
             uint me = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
             IntPtr h = GetTopWindow(IntPtr.Zero);
-            for (int i = 0; h != IntPtr.Zero && i < 2000; i++, h = GetWindow(h, 2))
+            for (int i = 0; h != IntPtr.Zero && i < 2000; i++, h = Native.GetWindow(h, 2))
             {
-                uint pid; GetWindowThreadProcessId(h, out pid);
+                uint pid; Native.GetWindowThreadProcessId(h, out pid);
                 int ex = GetWindowLong(h, -20);
-                if (pid == me || !IsWindowVisible(h) || IsIconic(h) || (ex & (0x80 | 0x08000000 | 0x8)) != 0 || GetWindowTextLength(h) == 0) continue;
+                if (pid == me || !Native.IsWindowVisible(h) || Native.IsIconic(h) || (ex & (0x80 | 0x08000000 | 0x8)) != 0 || GetWindowTextLength(h) == 0) continue;
                 return h;
             }
             return IntPtr.Zero;
@@ -183,8 +175,6 @@ namespace MacDock
         Windows.Media.SpeechRecognition.SpeechRecognizer online; // opt-in
         int heardAt = Environment.TickCount, stopAt;
 
-        [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint vk);
-        [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
 
         public DictationPill(int releaseVk)
         {
@@ -207,7 +197,7 @@ namespace MacDock
         public void Open()
         {
             Show();
-            RegisterHotKey(Handle, 1, 0x4000, 0x1B); // Esc, only while the pill exists
+            Native.RegisterHotKey(Handle, 1, 0x4000, 0x1B); // Esc, only while the pill exists
             frames.Wake();
             MicMeter.Forget();
             string culture = SetCfg.Get("dictation-language");
@@ -377,7 +367,7 @@ namespace MacDock
         {
             lock (gate) { pending.Length = 0; partial = ""; }
             // Esc discards the words not yet confirmed, as long as it is still safe to take them back.
-            if (tail.Length > 0 && GetForegroundWindow() == tailWindow && !Moved()) { Type("", tail.Length); tail = ""; }
+            if (tail.Length > 0 && Native.GetForegroundWindow() == tailWindow && !Moved()) { Type("", tail.Length); tail = ""; }
             Dismiss();
         }
 
@@ -388,7 +378,7 @@ namespace MacDock
             lock (gate) { if (closing) return; closing = true; stopping = true; e = engine; engine = null; o = online; online = null; if (whisper != null) whisper.Cancel(); }
             if (o != null) ThreadPool.QueueUserWorkItem(_ =>
             {
-                try { WinRt.Wait(o.ContinuousRecognitionSession.CancelAsync(), 4000); } catch { } // already stopped
+                try { WinRt.Wait(o.ContinuousRecognitionSession.CancelAsync(), 4000); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } // already stopped
                 try { o.Dispose(); } catch (Exception ex) { Program.Log("Dictation: " + ex.Message); }
             });
             if (e != null) ThreadPool.QueueUserWorkItem(_ => { try { e.RecognizeAsyncCancel(); e.Dispose(); } catch (Exception ex) { Program.Log("Dictation: " + ex.Message); } });
@@ -403,7 +393,7 @@ namespace MacDock
 
         protected override void OnMouseDown(MouseEventArgs e) { Finish(); }
 
-        static bool Held(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
+        static bool Held(int vk) { return (Native.GetAsyncKeyState(vk) & 0x8000) != 0; }
 
         void Step()
         {

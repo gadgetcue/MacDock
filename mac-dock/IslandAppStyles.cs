@@ -36,8 +36,6 @@ namespace MacDock
             SetCfg.Set("island-style-apps", string.Join("|", parts.ToArray()), false);
         }
 
-        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
-        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
 
         // Playing media wins over the active window.
         public static void Poll(bool on)
@@ -52,9 +50,9 @@ namespace MacDock
             if (match == null)
             {
                 uint pid;
-                GetWindowThreadProcessId(GetForegroundWindow(), out pid);
+                Native.GetWindowThreadProcessId(Native.GetForegroundWindow(), out pid);
                 string name = null;
-                try { using (Process p = Process.GetProcessById((int)pid)) name = p.ProcessName; } catch { }
+                try { using (Process p = Process.GetProcessById((int)pid)) name = p.ProcessName; } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                 if (name != null)
                     foreach (var kv in list)
                         if (string.Equals(name, kv.Key, StringComparison.OrdinalIgnoreCase)) { match = kv.Value; break; }

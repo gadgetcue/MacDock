@@ -157,7 +157,7 @@ namespace MacDock
                     w.EnableRaisingEvents = true;
                     watchers.Add(w);
                 }
-                catch { }
+                catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
         }
 
@@ -187,7 +187,7 @@ namespace MacDock
                             target = sc.GetType().InvokeMember("TargetPath", BindingFlags.GetProperty, null, sc, null) as string;
                             if (!string.IsNullOrEmpty(target)) target = Environment.ExpandEnvironmentVariables(target);
                         }
-                        catch { }
+                        catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                         string name = Path.GetFileNameWithoutExtension(lnk);
                         List<string> l;
                         if (!map.TryGetValue(name, out l)) map[name] = l = new List<string>();
@@ -385,13 +385,13 @@ namespace MacDock
                     else if (p[0] == "id") dismissed.Add(v);
                 }
             }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         static void SaveDismissed(string line)
         {
             try { Directory.CreateDirectory(Path.GetDirectoryName(DismissFile)); File.AppendAllText(DismissFile, line + "\r\n"); }
-            catch { }
+            catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         static NotificationFeed() { LoadDismissed(); }
@@ -505,7 +505,7 @@ namespace MacDock
         static void Scrub()
         {
             foreach (string f in new[] { "wpndatabase.db", "wpndatabase.db-wal", "wpndatabase.db-shm" })
-                try { string p = Path.Combine(CopyDir, f); if (File.Exists(p)) File.Delete(p); } catch { }
+                try { string p = Path.Combine(CopyDir, f); if (File.Exists(p)) File.Delete(p); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
 
         static string Text(IntPtr stmt, int column)
@@ -675,7 +675,7 @@ namespace MacDock
         {
             object s = session;
             if (s == null) return;
-            Task.Run(() => { try { Rt.Call(s, method); } catch { } });
+            Task.Run(() => { try { Rt.Call(s, method); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } });
         }
     }
 }

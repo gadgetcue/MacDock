@@ -82,7 +82,7 @@ namespace MacDock
                 catch (Exception ex) { Program.Log("iphone: " + ex.Message); if (gen == generation) Say("Not reachable, retrying"); }
                 finally
                 {
-                    foreach (GattDeviceService s in services) try { s.Dispose(); } catch { }
+                    foreach (GattDeviceService s in services) try { s.Dispose(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                     if (device != null) device.Dispose();
                 }
                 for (int i = 0; i < 150 && gen == generation; i++) Thread.Sleep(100);
@@ -146,7 +146,7 @@ namespace MacDock
             }
             finally
             {
-                try { source.ValueChanged -= onSource; dataSource.ValueChanged -= onData; } catch { }
+                try { source.ValueChanged -= onSource; dataSource.ValueChanged -= onData; } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             }
         }
 

@@ -13,12 +13,7 @@ namespace MacDock
     // Settings > About. It reads settings (theme) but writes none.
     sealed class WhatsNewForm : Form
     {
-        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int v, int size);
         // A scroll frame is only GDI copies of two ready pictures: redrawing text and symbols misses 120 Hz refreshes.
-        [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
-        [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr obj);
-        [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
-        [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
         [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr to, int x, int y, int w, int h, IntPtr from, int sx, int sy, int rop);
         [DllImport("msimg32.dll")] static extern bool AlphaBlend(IntPtr to, int x, int y, int w, int h, IntPtr from, int sx, int sy, int sw, int sh, int blend);
 
@@ -99,8 +94,8 @@ namespace MacDock
             ClientSize = new Size(I(BaseW), I(BaseH));
             Location = new Point(wa.X + (wa.Width - Width) / 2, wa.Y + Math.Max(0, (wa.Height - Height) / 2));
             if (forceScale <= 0) backdrop = Behind(new Rectangle(Location, Size));
-            try { Icon = DockForm.LogoIcon(); } catch { }
-            try { logo = DockForm.Logo(); } catch { }
+            try { Icon = DockForm.LogoIcon(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
+            try { logo = DockForm.Logo(); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
             KeyPreview = true;
             KeyDown += (a, e) =>
             {
@@ -193,10 +188,10 @@ namespace MacDock
                     using (var g = Graphics.FromImage(b)) draw(g);
                     bitmap = b.GetHbitmap(Color.FromArgb(0));
                 }
-                Dc = CreateCompatibleDC(IntPtr.Zero);
-                old = SelectObject(Dc, bitmap);
+                Dc = Native.CreateCompatibleDC(IntPtr.Zero);
+                old = Native.SelectObject(Dc, bitmap);
             }
-            public void Dispose() { SelectObject(Dc, old); DeleteObject(bitmap); DeleteDC(Dc); }
+            public void Dispose() { Native.SelectObject(Dc, old); Native.DeleteObject(bitmap); Native.DeleteDC(Dc); }
         }
 
         protected override void OnPaintBackground(PaintEventArgs e) { } // the still layer covers every pixel
@@ -205,7 +200,7 @@ namespace MacDock
         {
             base.OnHandleCreated(e);
             if (driver == null) driver = new VsyncDriver(this, Step);
-            try { int round = 2; DwmSetWindowAttribute(Handle, 33, ref round, 4); } catch { } // rounded corners and shadow
+            try { int round = 2; Native.DwmSetWindowAttribute(Handle, 33, ref round, 4); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } // rounded corners and shadow
         }
 
         // The title area drags the window, except on the close button.

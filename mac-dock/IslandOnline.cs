@@ -63,13 +63,7 @@ namespace MacDock
 
         static Quote Fetch(string symbol)
         {
-            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-            var q = (HttpWebRequest)WebRequest.Create("https://query1.finance.yahoo.com/v8/finance/chart/" + Uri.EscapeDataString(symbol) + "?range=1d&interval=1d");
-            q.Timeout = 8000;
-            q.UserAgent = "MacDock";
-            string json;
-            using (var r = q.GetResponse())
-            using (var s = new StreamReader(r.GetResponseStream())) json = s.ReadToEnd();
+            string json = Http.GetString("https://query1.finance.yahoo.com/v8/finance/chart/" + Uri.EscapeDataString(symbol) + "?range=1d&interval=1d", HttpWhy.Background, 8000);
             var root = (Dictionary<string, object>)new JavaScriptSerializer().DeserializeObject(json);
             var chart = (Dictionary<string, object>)root["chart"];
             var meta = (Dictionary<string, object>)((Dictionary<string, object>)((object[])chart["result"])[0])["meta"];
@@ -167,7 +161,7 @@ namespace MacDock
 
             public override void Opened()
             {
-                onRates = () => { try { S.BeginInvoke((Action)(() => { if (LooksLikeMoney) Go(); })); } catch { } };
+                onRates = () => { try { S.BeginInvoke((Action)(() => { if (LooksLikeMoney) Go(); })); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } };
                 IslandCalc.Updated += onRates;
             }
             public override void Closed() { if (onRates != null) IslandCalc.Updated -= onRates; onRates = null; }
@@ -206,7 +200,7 @@ namespace MacDock
                         IslandCalc.Online = true;
                         IslandCalc.Translate("translate " + text + " to " + Phrases.Languages[phraseLang].ToLowerInvariant(), (result, why) =>
                         {
-                            try { S.BeginInvoke((Action)(() => { answer = result ?? ""; note = why; S.Changed(); })); } catch { }
+                            try { S.BeginInvoke((Action)(() => { answer = result ?? ""; note = why; S.Changed(); })); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
                         });
                         IslandCalc.Online = false;
                     }
@@ -235,7 +229,7 @@ namespace MacDock
                 {
                     S.Say(g, result, Typography.FontFor(S.TitleFont, result), S.White(a), new RectangleF(left, y, w, 34 * s), StringAlignment.Center);
                     y += 40 * s;
-                    S.Button(g, new RectangleF(left + w / 2 - 50 * s, y, 100 * s, 28 * s), "Copy", SysBlue, a, () => { try { Clipboard.SetText(answer); } catch { } });
+                    S.Button(g, new RectangleF(left + w / 2 - 50 * s, y, 100 * s, 28 * s), "Copy", SysBlue, a, () => { try { Clipboard.SetText(answer); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); } });
                     y += 36 * s;
                 }
                 S.Say(g, note, S.Caption, S.Gray(a), new RectangleF(left, y, w, 20 * s), StringAlignment.Center);

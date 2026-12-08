@@ -75,7 +75,7 @@ namespace MacDock
 
         static void SettingsOpen(string uri)
         {
-            try { System.Diagnostics.Process.Start(uri); } catch { }
+            try { System.Diagnostics.Process.Start(uri); } catch (Exception ignoredEx) { DockLog.Swallowed(ignoredEx); }
         }
     }
 }
