@@ -6,13 +6,16 @@
 # SIGNPATH_POLICY_SLUG and secret SIGNPATH_API_TOKEN. Until then the build is unsigned.
 #
 # Push a tag like v3.4.2 to build and get a DRAFT release; nothing is published until you
-# press Publish on GitHub. "Run workflow" builds without a release (for testing).
+# press Publish on GitHub. "Run workflow", or a pull request that changes the build,
+# builds without a release (for testing).
 name: Release build
 
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
+  pull_request:
+    paths: ['.github/workflows/release.yml', 'installer/**']
 
 permissions:
   contents: write
