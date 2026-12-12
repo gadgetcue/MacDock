@@ -457,8 +457,21 @@ build.bat
 Edit `mac-dock/dock.txt`. Lines starting with `#` are ignored; `Label | target` sets a custom name; `---` starts the right-hand section; `@hide-taskbar on|off` toggles the taskbar.
 An optional macosicons.com API key goes in `dock.txt` as `@macosicons-key = YOUR_KEY` or in the `MACOSICONS_API_KEY` environment variable.
 
+## Code signing policy
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+Release installers are built from this repository's source by GitHub Actions (`.github/workflows/release.yml`) and signed only after a maintainer approves each signing request.
+
+- Committers and reviewers: [@gadgetcue](https://github.com/gadgetcue)
+- Approvers: [@gadgetcue](https://github.com/gadgetcue)
+
+Privacy: MacDock does not transfer any information to other networked systems unless the user turns on a feature that needs it. See [Privacy](#privacy) for the full list.
+
 ## Privacy
 MacDock has no account, analytics or telemetry. It contacts other systems only for these features: LocalSend and iPhone Share (your local network); update check (GitHub); weather and location (Open-Meteo, BigDataCloud, ipwho.is); stocks, rates, sports, news and other online widgets (Yahoo Finance, IBJA, ESPN, AMFI, CoinGecko, BBC, Google News, OpenStreetMap, Cloudflare); currency and translation (open.er-api.com, MyMemory); lyrics (LRCLIB); icons and favicons (macosicons.com, Google); wallpapers (Unsplash, Wikimedia Commons, Apple's video host); emoji GIFs (Wikimedia Commons); model downloads (GitHub, Hugging Face). Each service's own privacy policy applies to those requests.
+
+## License
+MacDock's source code is released under the [MIT License](LICENSE). Bundled third-party files keep their own licenses: Inter and Noto Color Emoji fonts (SIL Open Font License), the Tapback Memojis pack (MIT, see `mac-dock/memoji/LICENSE-Tapback-Memojis.txt`), and the app icons in `icons/` and `dark-icons/`, which belong to their respective authors.
 
 ## Credits
 Fonts: Inter (SIL Open Font License). Icons in `icons/` and `dark-icons/` belong to their respective authors.
