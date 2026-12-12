@@ -1,0 +1,102 @@
+# Builds MacDock-Setup.exe from source on GitHub's own Windows runner, so every release
+# can be traced back to a commit. Publishes a SHA-256 checksum next to the installer.
+#
+# Signing (SignPath Foundation, free for open source) switches on by itself once these exist
+# in the repo settings: variables SIGNPATH_ORGANIZATION_ID, SIGNPATH_PROJECT_SLUG,
+# SIGNPATH_POLICY_SLUG and secret SIGNPATH_API_TOKEN. Until then the build is unsigned.
+#
+# Push a tag like v3.4.2 to build and get a DRAFT release; nothing is published until you
+# press Publish on GitHub. "Run workflow" builds without a release (for testing).
+name: Release build
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      SIGNING: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag matches the app version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $tag = '${{ github.ref_name }}'.TrimStart('v')
+          $line = Select-String -Path mac-dock/AssemblyInfo.cs -Pattern 'AssemblyVersion\("([0-9.]+)"\)'
+          $ver = $line.Matches[0].Groups[1].Value
+          if (-not ($ver -eq $tag -or $ver.StartsWith("$tag."))) { throw "Tag v$tag does not match AssemblyVersion $ver" }
+          "Version $ver"
+
+      - name: Build dock and installer from source
+        shell: pwsh
+        run: |
+          & ./installer/build-all.ps1
+          if (-not (Test-Path release/MacDock-Setup.exe)) { throw 'build failed: release/MacDock-Setup.exe missing' }
+
+      - name: Upload unsigned installer
+        id: upload-unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: MacDock-Setup-unsigned
+          path: release/MacDock-Setup.exe
+          if-no-files-found: error
+
+      - name: Sign with SignPath
+        if: env.SIGNING == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed
+
+      - name: Collect final installer and checksum
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          if ($env:SIGNING -eq 'true') {
+            Copy-Item signed/MacDock-Setup.exe dist/
+            $s = Get-AuthenticodeSignature dist/MacDock-Setup.exe
+            if ($s.Status -ne 'Valid') { throw "signature not valid: $($s.Status)" }
+            "Signed by $($s.SignerCertificate.Subject)"
+          } else {
+            Copy-Item release/MacDock-Setup.exe dist/
+            'Not signed yet (SignPath variables not set)'
+          }
+          $h = (Get-FileHash dist/MacDock-Setup.exe -Algorithm SHA256).Hash.ToLower()
+          Set-Content dist/SHA256SUMS.txt "$h  MacDock-Setup.exe" -Encoding ascii
+          "sha256 $h"
+          "### MacDock-Setup.exe`nSHA-256: ``$h``" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Upload release files
+        uses: actions/upload-artifact@v4
+        with:
+          name: MacDock-release
+          path: dist/*
+
+      - name: Create draft release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $h = (Get-Content dist/SHA256SUMS.txt).Split(' ')[0]
+          $notes = @"
+          Built from source by GitHub Actions ([run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})) at commit ${{ github.sha }}.
+
+          **SHA-256** of MacDock-Setup.exe: ``$h``
+          Check it on Windows: ``Get-FileHash .\MacDock-Setup.exe`` and compare, or look it up on VirusTotal: https://www.virustotal.com/gui/file/$h
+          "@
+          gh release create '${{ github.ref_name }}' dist/MacDock-Setup.exe dist/SHA256SUMS.txt --draft --title 'MacDock ${{ github.ref_name }}' --notes $notes
