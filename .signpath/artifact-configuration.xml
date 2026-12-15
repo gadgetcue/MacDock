@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SignPath artifact configuration for MacDock. Paste this into the SignPath project
+  (MacDock [OSS] > project > Artifact configurations) and make it the default.
+
+  The release workflow sends two signing requests per release, each a GitHub artifact ZIP
+  holding exactly one file: first MacDock.exe, then MacDock-Setup.exe (built around the
+  signed MacDock.exe). This one configuration matches either.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="*.exe" product-name="MacDock">
+      <authenticode-sign description="MacDock" description-url="https://github.com/gadgetcue/MacDock" />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

@@ -4,6 +4,10 @@
 # Signing (SignPath Foundation, free for open source) switches on by itself once these exist
 # in the repo settings: variables SIGNPATH_ORGANIZATION_ID, SIGNPATH_PROJECT_SLUG,
 # SIGNPATH_POLICY_SLUG and secret SIGNPATH_API_TOKEN. Until then the build is unsigned.
+# Each release then needs two approvals in SignPath: MacDock.exe first, then the installer
+# that is built around the signed MacDock.exe. Set variable SIGNPATH_TEST_CERT to true while
+# SignPath's self-signed test certificate is in use (Windows does not trust it yet).
+# See .signpath/README.md.
 #
 # Push a tag like v3.4.2 to build and get a DRAFT release; nothing is published until you
 # press Publish on GitHub. "Run workflow", or a pull request that changes the build,
@@ -15,7 +19,7 @@ on:
     tags: ['v*']
   workflow_dispatch:
   pull_request:
-    paths: ['.github/workflows/release.yml', 'installer/**']
+    paths: ['.github/workflows/release.yml', 'installer/**', '.signpath/**']
 
 permissions:
   contents: write
@@ -26,6 +30,7 @@ jobs:
     runs-on: windows-latest
     env:
       SIGNING: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+      TEST_CERT: ${{ vars.SIGNPATH_TEST_CERT == 'true' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -37,12 +42,49 @@ jobs:
           $line = Select-String -Path mac-dock/AssemblyInfo.cs -Pattern 'AssemblyVersion\("([0-9.]+)"\)'
           $ver = $line.Matches[0].Groups[1].Value
           if (-not ($ver -eq $tag -or $ver.StartsWith("$tag."))) { throw "Tag v$tag does not match AssemblyVersion $ver" }
+          $setup = (Select-String -Path installer/Setup.cs -Pattern 'AssemblyVersion\("([0-9.]+)"\)').Matches[0].Groups[1].Value
+          if ($setup -ne $ver) { throw "installer/Setup.cs version $setup does not match the app's $ver" }
           "Version $ver"
 
-      - name: Build dock and installer from source
+      - name: Build MacDock.exe from source
         shell: pwsh
         run: |
-          & ./installer/build-all.ps1
+          & ./installer/build-all.ps1 -DockOnly
+          if (-not (Test-Path mac-dock/scratch/out-setup/MacDock.exe)) { throw 'build failed: MacDock.exe missing' }
+
+      - name: Upload unsigned MacDock.exe
+        id: upload-dock
+        uses: actions/upload-artifact@v4
+        with:
+          name: MacDock-exe-unsigned
+          path: mac-dock/scratch/out-setup/MacDock.exe
+          if-no-files-found: error
+
+      - name: Sign MacDock.exe with SignPath
+        if: env.SIGNING == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.upload-dock.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed-dock
+
+      - name: Build installer around MacDock.exe
+        shell: pwsh
+        run: |
+          function Check-Signed($file) {
+            $s = Get-AuthenticodeSignature $file
+            if ($s.Status -eq 'Valid') { "Signed: $file ($($s.SignerCertificate.Subject))"; return }
+            if ($env:TEST_CERT -eq 'true' -and $s.SignerCertificate -and $s.Status -notin 'NotSigned', 'HashMismatch') { "Test-signed: $file ($($s.SignerCertificate.Subject), $($s.Status))"; return }
+            throw "signature not valid ($($s.Status)): $file"
+          }
+          $exe = 'mac-dock/scratch/out-setup/MacDock.exe'
+          if ($env:SIGNING -eq 'true') { $exe = 'signed-dock/MacDock.exe'; Check-Signed $exe }
+          & ./installer/build-setup.ps1 -Exe (Resolve-Path $exe).Path
           if (-not (Test-Path release/MacDock-Setup.exe)) { throw 'build failed: release/MacDock-Setup.exe missing' }
 
       - name: Upload unsigned installer
@@ -53,7 +95,7 @@ jobs:
           path: release/MacDock-Setup.exe
           if-no-files-found: error
 
-      - name: Sign with SignPath
+      - name: Sign installer with SignPath
         if: env.SIGNING == 'true'
         uses: signpath/github-action-submit-signing-request@v3
         with:
@@ -63,6 +105,7 @@ jobs:
           signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
           github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
           wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
           output-artifact-directory: signed
 
       - name: Collect final installer and checksum
@@ -72,8 +115,9 @@ jobs:
           if ($env:SIGNING -eq 'true') {
             Copy-Item signed/MacDock-Setup.exe dist/
             $s = Get-AuthenticodeSignature dist/MacDock-Setup.exe
-            if ($s.Status -ne 'Valid') { throw "signature not valid: $($s.Status)" }
-            "Signed by $($s.SignerCertificate.Subject)"
+            if ($s.Status -eq 'Valid') { "Signed by $($s.SignerCertificate.Subject)" }
+            elseif ($env:TEST_CERT -eq 'true' -and $s.SignerCertificate -and $s.Status -notin 'NotSigned', 'HashMismatch') { "Test-signed by $($s.SignerCertificate.Subject) ($($s.Status))" }
+            else { throw "signature not valid: $($s.Status)" }
           } else {
             Copy-Item release/MacDock-Setup.exe dist/
             'Not signed yet (SignPath variables not set)'
@@ -102,4 +146,5 @@ jobs:
           **SHA-256** of MacDock-Setup.exe: ``$h``
           Check it on Windows: ``Get-FileHash .\MacDock-Setup.exe`` and compare, or look it up on VirusTotal: https://www.virustotal.com/gui/file/$h
           "@
+          if ($env:TEST_CERT -eq 'true') { $notes += "`n`n**Test build:** signed with SignPath's test certificate, which Windows does not trust. Do not publish." }
           gh release create '${{ github.ref_name }}' dist/MacDock-Setup.exe dist/SHA256SUMS.txt --draft --title 'MacDock ${{ github.ref_name }}' --notes $notes
